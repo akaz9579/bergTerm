@@ -133,20 +133,112 @@ def news(yf, outdir, symbol):
 
 # ---- Phase 7: FA, ANR, MKT -------------------------------------------------
 
+def optional_number(value):
+    """Like number(), but a missing value (None or NaN) becomes an empty field, not 0."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if value != value:  # NaN is the only float not equal to itself
+        return ""
+    return number(value)
+
+
 def financials(yf, outdir, symbol):
-    raise RuntimeError("FA is not built yet (phase 7)")
+    """FA. research/<SYM>/financials.tsv: year, revenue, net_income, eps.
+    One row per fiscal year from the annual income statement, newest first, at
+    most four. eps is diluted EPS. A number Yahoo does not have is left empty."""
+    statement = yf.Ticker(symbol).income_stmt
+    if statement is None or statement.empty:
+        raise RuntimeError("no financial statements for " + symbol)
+
+    def value(row_name, column):
+        if row_name in statement.index:
+            return optional_number(statement.loc[row_name, column])
+        return ""
+
+    rows = []
+    for column in statement.columns:  # Yahoo lists the newest year first
+        row = (str(column.year), value("Total Revenue", column),
+               value("Net Income", column), value("Diluted EPS", column))
+        if any(row[1:]):  # Yahoo pads the oldest year with an empty column; skip it
+            rows.append(row)
+    if not rows:
+        raise RuntimeError("no financial statements for " + symbol)
+    write_tsv(research_path(outdir, symbol, "financials"),
+              ["year", "revenue", "net_income", "eps"], rows[:4])
 
 
 def analysts(yf, outdir, symbol):
-    raise RuntimeError("ANR is not built yet (phase 7)")
+    """ANR. research/<SYM>/analysts.tsv: one row with symbol, strong_buy, buy,
+    hold, sell, strong_sell, recommendation, target_mean, target_high,
+    target_low, current. The counts are this month's ("0m") ratings; the
+    targets, the recommendation key (for example "buy") and the current price
+    come from .info. Two calls in all, because Yahoo rate-limits."""
+    ticker = yf.Ticker(symbol)
+    counts = {"strongBuy": 0, "buy": 0, "hold": 0, "sell": 0, "strongSell": 0}
+    ratings = ticker.recommendations
+    if ratings is not None and not ratings.empty:
+        latest = ratings.iloc[0]  # row 0 is period "0m", the current month
+        for key in counts:
+            if key in latest and latest[key] == latest[key]:
+                counts[key] = int(latest[key])
+    info = ticker.info or {}
+    targets = [optional_number(info.get(k)) for k in
+               ("targetMeanPrice", "targetHighPrice", "targetLowPrice")]
+    if sum(counts.values()) == 0 and not any(targets):
+        raise RuntimeError("no analyst coverage for " + symbol)
+    current = info.get("currentPrice") or info.get("regularMarketPrice")
+    row = [symbol] + [str(counts[k]) for k in counts] + \
+          [info.get("recommendationKey") or ""] + targets + [optional_number(current)]
+    write_tsv(research_path(outdir, symbol, "analysts"),
+              ["symbol", "strong_buy", "buy", "hold", "sell", "strong_sell", "recommendation",
+               "target_mean", "target_high", "target_low", "current"], [row])
+
+
+# The indices MKT shows, in display order, with the names people know them by.
+INDICES = [("^GSPC", "S&P 500"), ("^DJI", "Dow Jones"), ("^IXIC", "Nasdaq"),
+           ("^RUT", "Russell 2000"), ("^VIX", "VIX volatility")]
 
 
 def indices(yf, outdir, symbol):
-    raise RuntimeError("MKT is not built yet (phase 7)")
+    """MKT. research/market/indices.tsv: symbol, name, last, prev_close, the same
+    columns as quotes.tsv. One download for all five; the last two daily closes
+    give the price and the previous close."""
+    symbols = [s for s, _ in INDICES]
+    frame = yf.download(symbols, period="5d", interval="1d", group_by="ticker",
+                        auto_adjust=False, progress=False, timeout=10)
+    rows = []
+    for s, name in INDICES:
+        try:
+            closes = frame[s]["Close"].dropna()
+        except KeyError:
+            continue
+        if closes.empty:
+            continue
+        last = closes.iloc[-1]
+        prev = closes.iloc[-2] if len(closes) > 1 else last
+        rows.append((s, name, number(last), number(prev)))
+    if not rows:
+        raise RuntimeError("no index data (Yahoo Finance is unreachable)")
+    write_tsv(research_path(outdir, "", "indices"), ["symbol", "name", "last", "prev_close"], rows)
 
 
 def mostactive(yf, outdir, symbol):
-    raise RuntimeError("MKT is not built yet (phase 7)")
+    """MKT. research/market/mostactive.tsv: symbol, name, last, prev_close for
+    today's 15 most traded US stocks, busiest first, from Yahoo's predefined
+    "most_actives" screener (one call)."""
+    result = yf.screen("most_actives", count=15) or {}
+    rows = []
+    for q in result.get("quotes", []):
+        last = optional_number(q.get("regularMarketPrice"))
+        if not q.get("symbol") or not last:
+            continue
+        prev = optional_number(q.get("regularMarketPreviousClose")) or last
+        rows.append((q["symbol"], q.get("shortName") or q.get("longName") or q["symbol"], last, prev))
+    if not rows:
+        raise RuntimeError("no most active list (Yahoo Finance is unreachable)")
+    write_tsv(research_path(outdir, "", "mostactive"), ["symbol", "name", "last", "prev_close"], rows)
 
 
 # command -> (function, needs a symbol)
