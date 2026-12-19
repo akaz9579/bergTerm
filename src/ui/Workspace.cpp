@@ -188,7 +188,12 @@ void Workspace::restoreView(const View& view) {
     if (view.function.empty()) {
         closeFunction();
     } else {
-        showFunction(view.function, view.functionSymbol);
+        try {
+            showFunction(view.function, view.functionSymbol);
+        } catch (...) {
+            selectSymbol(view.symbol);  // keep the selection right even if the screen cannot reload
+            throw;
+        }
     }
     selectSymbol(view.symbol);
 }

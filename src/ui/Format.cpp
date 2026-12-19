@@ -44,4 +44,16 @@ std::string percent(double value) {
     return signedNumber(value) + "%";
 }
 
+std::string compact(double value) {
+    const double size = std::fabs(value);
+    const std::string sign = value < 0 ? "-" : "";
+    // Each threshold is where the smaller unit would round up to "1000.00", so
+    // 999,996,000 prints "1.00B", not "1000.00M".
+    if (size >= 999.995e9) return sign + twoDecimals(size / 1e12) + "T";
+    if (size >= 999.995e6) return sign + twoDecimals(size / 1e9) + "B";
+    if (size >= 999999.5) return sign + twoDecimals(size / 1e6) + "M";
+    std::string whole = price(std::round(value));
+    return whole.substr(0, whole.find('.'));  // drop the ".00"
+}
+
 }  // namespace format

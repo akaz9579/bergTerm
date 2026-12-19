@@ -99,6 +99,7 @@ add_executable(tests
   tests/test_research.cpp
 
   tests/test_research6.cpp
+  src/ui/Format.cpp
 
   tests/test_research7.cpp
 

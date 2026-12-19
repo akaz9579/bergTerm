@@ -1,10 +1,13 @@
 // Owner: Aman Kazi
-// CN: Company news. Recent headlines with date and publisher, newest first; j and k scroll.
-// Phase 6. Until it is built, this placeholder says so.
+// CN: Company news. Recent headlines with date and publisher, newest first;
+// j and k move through them, and the selected story's link shows underneath.
 #pragma once
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
+#include "core/Research.h"
 #include "ui/FunctionPanel.h"
 
 class ResearchService;
@@ -25,4 +28,7 @@ private:
     ResearchService& research_;
     MarketDataService& market_;
     std::string symbol_;
+    // Snapshot by value: render() draws this copy and never fetches.
+    std::vector<NewsItem> items_;
+    std::size_t cursor_ = 0;
 };

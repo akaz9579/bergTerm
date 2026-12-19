@@ -29,7 +29,7 @@ python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install yfinance
+.venv/bin/pip install -r tools/requirements.txt
 ```
 
 Then build:
@@ -195,6 +195,17 @@ Prices here are real and change, so your numbers will differ from anyone else's.
 6. Try `/quote zzzzq`. The status line says there is no data for ZZZZQ.
 7. Try `/quote aa;ls`. It is refused as not a valid symbol, before anything runs. This is the check that stops typed text from becoming a shell command.
 8. Quit and start again. The PLTR position is back with a live price, even though PLTR is not in the starting ten, because the app fetches every saved symbol at startup.
+
+### Step 12: function screens
+
+These need live data, so start without `--offline`.
+
+1. Type `/des aapl`. The right side becomes Apple's company description: sector, market cap, P/E, 52-week range and the business summary. Press `j` a few times to scroll down to the summary.
+2. Type `/aapl hp` (terminal order works too). A table of six months of daily prices appears, newest first. `j` and `k` move the highlighted row. Make the window narrow and the table drops the open, high and low columns.
+3. Type `/cn tsla`. Recent Tesla headlines appear with date and publisher. Move with `j` and the link of the selected story shows at the bottom.
+4. Press `u`. You are back on the HP screen for AAPL. Press `u` again for DES.
+5. Press Escape. The quote and chart come back.
+6. Start with `--offline` and type `/des aapl`. The status line says DES needs live data, and the screen does not change.
 
 To see the fallback, temporarily rename `.venv` (`mv .venv .venv_off`) and start the app. Python without `yfinance` fails, so the status line says the sample data is in use and why. Rename it back with `mv .venv_off .venv`.
 

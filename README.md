@@ -32,10 +32,10 @@ python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install yfinance
+.venv/bin/pip install -r tools/requirements.txt
 ```
 
-Skip those two steps and the app still runs, on the sample data.
+That installs `yfinance` 1.9.0, the version the code was checked against; other versions return some fields in different units. Skip those two steps and the app still runs, on the sample data.
 
 Then, from this folder:
 
@@ -110,6 +110,20 @@ List names may contain letters, digits, `-` and `_`. A mistyped command, an unkn
 
 `search` and `refresh` only change what is on screen, so they are not undoable and are not saved. Every other command can be undone, in reverse order, until you quit. The undo history is not saved, so after a restart `u` has nothing to undo, but your trades and watchlists are still there.
 
+### Function screens
+
+Like a market terminal, you can open a screen about one security by typing its function code. Either order works: `des aapl` or `aapl des`. A screen fills the right side in place of the quote and chart. `j` and `k` scroll it, Escape closes it, and `u` undoes opening it.
+
+| Command | Screen |
+|---|---|
+| `des SYM` | Company description: sector, industry, country, website, market cap, P/E, forward P/E, dividend yield, beta, 52-week range, employees and the business summary |
+| `hp SYM` | Historical prices: six months of daily open, high, low, close, change and volume, newest first. Narrow terminals show only close, change and volume |
+| `cn SYM` | Company news: recent headlines with date and publisher, newest first. The selected story's link shows at the bottom |
+| `gp SYM` | Price graph: the normal quote and chart |
+| `fa SYM`, `anr SYM`, `mkt` | Financials, analyst recommendations and a market overview (phase 7) |
+
+Function screens need live data. With `--offline` each one says so. A screen loads its data once when it opens, and `r` reloads it along with the prices.
+
 ## Saved files
 
 The app writes three CSV files to `user/` after every change and when you quit. The folder is created on the first save and is ignored by Git.
@@ -128,6 +142,7 @@ The C++ never talks to the network. `LiveDataSource` runs `tools/fetch.py` with 
 - `cache/history/<SYMBOL>.tsv` has `date` and `close` for the last year of trading days.
 - `cache/search.tsv` has `symbol`, `name` and `exchange` for the last search.
 - `cache/names.tsv` remembers company names, which are slow to look up.
+- `cache/research/<SYMBOL>/` holds the function screens' files: `profile.tsv` (one `field`, `value` row per item, so a missing item is just an empty value), `bars.tsv` (`date`, `open`, `high`, `low`, `close`, `volume`) and `news.tsv` (`date`, `title`, `publisher`, `link`).
 
 Symbols and search text become arguments to another program, so the app refuses anything outside a small set of characters before running it, and quotes every argument for the shell. `yfinance` is unofficial and Yahoo limits how often it can be called without publishing the limits, so a fetch can fail. A failure at startup switches to the sample data for the session. A failure later (one `quote` or `refresh`) shows the error and keeps the prices you had, so live and sample prices are never mixed.
 
@@ -156,6 +171,8 @@ The layers only call downward. The UI calls the services in `core`, and `core` k
 ### Design patterns
 
 `MarketDataService` loads data through the `IDataSource` interface, which is the Strategy pattern. `CsvDataSource` reads the sample files and `LiveDataSource` runs the Python script. The service does not know which one it has, and the tests swap in fake sources the same way.
+
+The function screens use the same pattern through a second interface, `IResearchSource`, with `LiveResearchSource` and `OfflineResearchSource` behind it. It is separate from `IDataSource` so a price source does not have to know about news or financials. `ResearchService` caches its answers, and each screen is a `FunctionPanel` that `Workspace` shows through the base class.
 
 `FallbackDataSource` is also an `IDataSource`, wrapping the live source and the sample source (the Decorator pattern). It passes calls to the live source until that fails at startup, then to the sample source.
 

@@ -1,10 +1,13 @@
 // Owner: Aman Kazi
-// HP: Historical prices. A table of daily open, high, low, close and volume, newest first; j and k scroll.
-// Phase 6. Until it is built, this placeholder says so.
+// HP: Historical prices. A table of daily open, high, low, close, change and
+// volume for six months, newest first; j and k move through the days.
 #pragma once
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
+#include "core/Research.h"
 #include "ui/FunctionPanel.h"
 
 class ResearchService;
@@ -25,4 +28,7 @@ private:
     ResearchService& research_;
     MarketDataService& market_;
     std::string symbol_;
+    // Snapshot by value: render() draws this copy and never fetches.
+    std::vector<PriceBar> bars_;
+    std::size_t cursor_ = 0;
 };
