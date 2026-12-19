@@ -18,6 +18,7 @@ The code has three layers that only call downward:
 ## The design patterns, one line each
 
 - Strategy: `MarketDataService` gets data through the `IDataSource` interface. `CsvDataSource` (sample files) and `LiveDataSource` (Yahoo Finance through a Python script) are two strategies, and the service does not know which one it has.
+- Strategy again for the function screens: `IResearchSource`, with `LiveResearchSource` and `OfflineResearchSource`, cached by `ResearchService`. The screens are `FunctionPanel`s that `Workspace` shows through the base class.
 - Decorator: `FallbackDataSource` is also an `IDataSource`. It wraps the live and sample sources and switches to the sample one if live data cannot load at startup.
 - Command: every palette action that changes state is an `ICommand` object with `execute()` and `undo()`. `CommandRegistry` keeps executed commands so `u` can undo them newest first.
 - Observer: `PortfolioManager` notifies its `IObserver`s after every change. `PortfolioPanel` is one, so a buy shows up on screen immediately.

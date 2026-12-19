@@ -111,7 +111,19 @@ Loading details:
 
 When loading fails, the app turns saving off (`canSave_` in Aman's `TerminalApp`), so the bad file is kept for someone to fix.
 
-## 6. The tests (`test_portfolio.cpp`)
+## 6. The FA, ANR and MKT screens (`src/ui/functions/`)
+
+These are three function screens, each a subclass of Aman's `FunctionPanel`. Workspace owns one of each by value and shows the open one through the base class, which is runtime polymorphism.
+
+- `FinancialsPanel` (FA) shows up to four fiscal years of revenue, net income and EPS, newest first, then the latest year's revenue growth and net margin.
+- `AnalystPanel` (ANR) shows this month's rating counts as `#` bars scaled to the largest count, the consensus, and the mean, high and low price targets with the percent from the current price. If Yahoo leaves out the current price, it uses the quote `MarketDataService` already has.
+- `MarketPanel` (MKT) shows five indices, then the 15 most active stocks; `j` and `k` move through them. The indices are required, but the most active list is optional: if only that fetch fails, the screen still opens and says why.
+
+Say: each screen's `load()` fetches into local variables first and only then moves them into members. If the fetch throws, the screen is unchanged, the same strong exception guarantee as `PortfolioManager::trade()`. `render()` only draws that copy (a snapshot by value), so it never fetches and never throws, and `refresh` clearing the cache cannot leave the screen holding a dangling reference.
+
+Missing numbers are `std::optional`: an empty field in the file becomes `std::nullopt` and shows as "n/a", never as 0. Below 100 columns MKT drops its change column and FA calls net income "Profit", so everything fits at the 70-column minimum.
+
+## 7. The tests (`test_portfolio.cpp`)
 
 - Buy and sell arithmetic, including the weighted average cost (10 shares at 10 plus 10 at 20 gives an average of 15).
 - Rejected trades: insufficient cash, insufficient shares, selling with no position, zero or negative quantity, zero price, each leaving the portfolio unchanged.
@@ -124,6 +136,12 @@ When loading fails, the app turns saving off (`canSave_` in Aman's `TerminalApp`
 `test::throws<std::runtime_error>(lambda)` is a small template in `TestRunner.h` that returns true if calling the lambda throws that exception type.
 
 ## Likely questions and answers
+
+Why does each screen copy its data instead of keeping a reference into ResearchService?
+`refresh` calls `ResearchService::clear()`, which destroys the cached data. A reference would then dangle. The copy belongs to the screen, so it stays valid until the next `load()`.
+
+Why `std::optional<double>` and not 0 for a missing number?
+0 is a real value (a company can have zero net income). `std::nullopt` says "Yahoo did not give us this", and the screen shows "n/a".
 
 What is the strong exception guarantee, and where do you provide it?
 If an operation throws, the object is left exactly as it was before. `buy`, `sell`, `revert` and `restore` all do the work on copies and only assign to the members once nothing else can throw.

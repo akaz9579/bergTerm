@@ -205,7 +205,11 @@ These need live data, so start without `--offline`.
 3. Type `/cn tsla`. Recent Tesla headlines appear with date and publisher. Move with `j` and the link of the selected story shows at the bottom.
 4. Press `u`. You are back on the HP screen for AAPL. Press `u` again for DES.
 5. Press Escape. The quote and chart come back.
-6. Start with `--offline` and type `/des aapl`. The status line says DES needs live data, and the screen does not change.
+6. Type `/fa aapl`. Four years of revenue, net income and EPS appear, then revenue growth and net margin for the latest year.
+7. Type `/anr msft`. Analyst rating counts show as bars, then the price targets with how far each is from the current price.
+8. Type `/mkt`. The major indices appear, then today's most active stocks. `j` and `k` move through the list.
+9. Type `/fa spy`. SPY is an ETF with no income statement, so the status line says so and the screen stays on MKT.
+10. Start with `--offline` and type `/des aapl`. The status line says DES needs live data, and the screen does not change.
 
 To see the fallback, temporarily rename `.venv` (`mv .venv .venv_off`) and start the app. Python without `yfinance` fails, so the status line says the sample data is in use and why. Rename it back with `mv .venv_off .venv`.
 

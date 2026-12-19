@@ -124,11 +124,31 @@ If the script fails, it prints `error: ...` as its last line and exits with 1. `
 
 `MarketDataService` gained `refresh(symbols)`, `ensure(symbol)` and `lookup(query)`. `refresh` replaces an existing quote in place and pushes new ones on the end, and drops the cached history so the chart reloads. Because the vector can grow, a `Quote*` from `find()` must be used straight away and never stored. That is already how every caller uses it.
 
-## 9. The tests (`test_csv.cpp`, `test_chart.cpp`, `test_live.cpp`)
+## 9. Research data for the function screens
+
+The screens (DES, HP, CN, FA, ANR, MKT) need more than prices, so there is a second Strategy interface, `IResearchSource`, with `LiveResearchSource` (runs `fetch.py profile|bars|news|financials|analysts|indices|mostactive`) and `OfflineResearchSource` (every method throws "needs live data"). It is separate from `IDataSource` on purpose: interface segregation, so a price source does not have to know about news or financials.
+
+The data types are in `core/Research.h`. Numbers Yahoo may not have are `std::optional`, so an ETF with no P/E is "missing", not 0.
+
+`ResearchService` caches every answer in a `std::map` keyed by symbol. One function template does it for all seven caches:
+
+```cpp
+template <typename Value, typename Loader>
+const Value& cached(std::map<std::string, Value>& cache, const std::string& key, Loader load);
+```
+
+Say: it looks the key up and calls `load()` only on a miss. `load()` runs before `emplace`, so if the fetch throws nothing is stored and the next request tries again. The returned references stay valid because `std::map` never moves its elements, until `clear()` on refresh.
+
+`profile.tsv` is "field, value" rows instead of one wide row, so a field Yahoo lacks is just an empty value, and a field the C++ does not know is ignored. Volumes and market caps pass 2^31, so they are read as `double` and stored as `long long`, never `int`. A test pins a volume of 3,146,100,300.
+
+`yfinance` is pinned to 1.9.0 in `tools/requirements.txt`, because older versions return the dividend yield as a fraction instead of a percent.
+
+## 10. The tests (`test_csv.cpp`, `test_chart.cpp`, `test_live.cpp`, `test_research*.cpp`)
 
 - We use a tiny `check(condition, message)` function from `tests/TestRunner.h` instead of `assert`. It records a failure and keeps going, so one run reports every broken test, and it still works when `NDEBUG` turns `assert` off.
 - `FakeDataSource` is a test double. It implements `IDataSource` with hard-coded quotes and counts how many times `loadHistory` is called. Passing it to `MarketDataService` proves the Strategy works, and the counter proves the history cache only loads once.
 - The CSV tests write small files to `build/` and check splitting, the header and field-count errors with their line numbers, blank lines, empty files, number parsing, and that writing then reading gives back the same rows.
+- The research tests use `ResearchService` with a counting fake to check caching, that a failure is not cached, and the offline message. `test_research6.cpp` and `test_research7.cpp` run the parsers against `fake_research6.sh` and `fake_research7.sh`, including empty fields becoming `std::nullopt`, a bad number naming the file and line, and header-only files.
 - The live tests never touch the network. `tests/fake_fetch.sh` takes the same arguments as `fetch.py` and writes canned files, and the test runs it with `sh` instead of Python. They check reading the files (including a name with a comma), the error line from a failed fetch, that bad symbols are refused before the script runs, that an argument like `x; echo injected` stays one argument, the fallback switching and its label, and that `refresh` replaces prices and drops the cached history.
 - The chart tests check the output size, a rise going bottom-left to top-right, a fall the other way, a flat series in the middle, a single value, stretching, sampling and the `|` connections.
 

@@ -115,7 +115,15 @@ The services are held as references because `TerminalApp` owns them and they out
 - `loadSavedSymbols()` runs after the user files load and fetches any saved watchlist or portfolio symbol that is not in the starting ten, so a PLTR position has a price after a restart.
 - The right side of the status line comes from `market_.sourceLabel()`, so it always says whether prices are live or sample.
 
-## 9. `CommandRegistry`
+## 9. Function screens (DES, HP, CN and the framework)
+
+- `FunctionPanel` is an `IPanel` with two more virtual functions: `code()` ("DES") and `load(symbol)`. Workspace owns one of each of the six screens by value, keeps `std::vector<FunctionPanel*> functions_` (non-owning) to find one by code, and `active_` (non-owning) for the open one. When a screen is open, `visiblePanels()` returns watchlist, portfolio and that screen instead of quote and chart, so Tab, focus and drawing all work through the base class.
+- `showFunction(code, symbol)` calls `load()` first and only changes `active_` after it succeeds, so a failed fetch leaves the screen as it was.
+- `OpenFunctionCommand` (and now `OpenSymbolCommand`) store a `Workspace::View`, the symbol, open screen and its symbol, before executing. Undo calls `restoreView`, so `u` steps back through screens.
+- One factory per code is made by a lambda that returns a lambda: the outer one takes the code, and the inner one captures `this` plus its own copy of the code by value. `runLine` turns terminal order ("AAPL DES") into "des AAPL", so both work. `gp` is the normal chart.
+- My three screens: `DescriptionPanel` (DES, labelled fields that wrap, summary scrolls with `focusPositionRelative` inside a `yframe`), `HistoryPanel` (HP, a table with a highlighted row; it reads the terminal width and drops open, high, low, then volume, so it fits at 70 columns) and `NewsPanel` (CN, headlines with the selected story's link at the bottom). Each `load()` copies its data into members by value, and `render()` only draws that copy.
+
+## 10. `CommandRegistry`
 
 - `Factory` is `std::function<std::unique_ptr<ICommand>(const std::vector<std::string>&)>`, so any lambda with that shape can be registered.
 - `run()` splits the line with `istringstream >>`, looks up the verb, and handles errors separately. If the factory throws `std::invalid_argument` (bad words), the message gets the usage line added. ("Usage: buy SYM QTY"). If it throws anything else (a live fetch failing), the message is shown alone. If `execute()` throws (not enough cash, say), the message is shown as is, and the command is not added to history.

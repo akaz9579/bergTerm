@@ -120,7 +120,11 @@ Like a market terminal, you can open a screen about one security by typing its f
 | `hp SYM` | Historical prices: six months of daily open, high, low, close, change and volume, newest first. Narrow terminals show only close, change and volume |
 | `cn SYM` | Company news: recent headlines with date and publisher, newest first. The selected story's link shows at the bottom |
 | `gp SYM` | Price graph: the normal quote and chart |
-| `fa SYM`, `anr SYM`, `mkt` | Financials, analyst recommendations and a market overview (phase 7) |
+| `fa SYM` | Financial analysis: revenue, net income and diluted EPS for the last four fiscal years, then the latest year's revenue growth and net margin |
+| `anr SYM` | Analyst recommendations: this month's strong buy to strong sell counts as text bars, the consensus, and the mean, high and low price targets against the current price |
+| `mkt` | Market overview: S&P 500, Dow Jones, Nasdaq, Russell 2000 and VIX, then today's 15 most active US stocks |
+
+Below 100 columns, MKT leaves out the change column and FA heads its net income column "Profit". If Yahoo has no data for a screen (`fa SPY`: an ETF has no income statement), the status line says why and the view stays as it was.
 
 Function screens need live data. With `--offline` each one says so. A screen loads its data once when it opens, and `r` reloads it along with the prices.
 
@@ -142,7 +146,10 @@ The C++ never talks to the network. `LiveDataSource` runs `tools/fetch.py` with 
 - `cache/history/<SYMBOL>.tsv` has `date` and `close` for the last year of trading days.
 - `cache/search.tsv` has `symbol`, `name` and `exchange` for the last search.
 - `cache/names.tsv` remembers company names, which are slow to look up.
-- `cache/research/<SYMBOL>/` holds the function screens' files: `profile.tsv` (one `field`, `value` row per item, so a missing item is just an empty value), `bars.tsv` (`date`, `open`, `high`, `low`, `close`, `volume`) and `news.tsv` (`date`, `title`, `publisher`, `link`).
+- `cache/research/<SYMBOL>/` holds the function screens' files: `profile.tsv` (one `field`, `value` row per item, so a missing item is just an empty value), `bars.tsv` (`date`, `open`, `high`, `low`, `close`, `volume`), `news.tsv` (`date`, `title`, `publisher`, `link`), `financials.tsv` (`year`, `revenue`, `net_income`, `eps`, up to four years) and `analysts.tsv` (one row: `symbol`, the five rating counts, `recommendation`, `target_mean`, `target_high`, `target_low`, `current`).
+- `cache/research/market/` holds `indices.tsv` and `mostactive.tsv`, with the same columns as `quotes.tsv`.
+
+A number Yahoo does not have is written as an empty field and read as `std::nullopt`, so it shows as missing, never as 0.
 
 Symbols and search text become arguments to another program, so the app refuses anything outside a small set of characters before running it, and quotes every argument for the shell. `yfinance` is unofficial and Yahoo limits how often it can be called without publishing the limits, so a fetch can fail. A failure at startup switches to the sample data for the session. A failure later (one `quote` or `refresh`) shows the error and keeps the prices you had, so live and sample prices are never mixed.
 
@@ -196,9 +203,9 @@ The first line of every source file names its owner.
 
 | Person | Area | Main files |
 |---|---|---|
-| Aman Kazi | Terminal shell, navigation, palette, UI integration, build | `src/main.cpp`, `src/ui/` (except `AsciiChart`), `src/commands/`, `CMakeLists.txt` |
-| Adib Rouf | Quote and history models, sample and live data, chart | `Quote`, `PriceHistory`, `SearchResult`, `IDataSource`, `MarketDataService`, `Csv`, `CsvDataSource`, `LiveDataSource`, `FallbackDataSource`, `Process`, `tools/fetch.py`, `AsciiChart`, `data/`, `test_csv.cpp`, `test_chart.cpp`, `test_live.cpp`, `fake_fetch.sh` |
-| Raby Meelar | Watchlists, portfolio, saving, docs | `WatchlistManager`, `PortfolioManager`, `Position`, `Transaction`, `IObserver`, `StorageRepository`, `test_portfolio.cpp`, this README |
+| Aman Kazi | Terminal shell, navigation, palette, UI integration, the function screen framework and the DES, HP and CN screens, build | `src/main.cpp`, `src/ui/` (except `AsciiChart` and Raby's three screens), `src/commands/`, `CMakeLists.txt` |
+| Adib Rouf | Market data models, sample and live data, research data, chart | `Quote`, `PriceHistory`, `SearchResult`, `Research.h`, `IDataSource`, `IResearchSource`, `MarketDataService`, `ResearchService`, `Csv`, `CsvDataSource`, `LiveDataSource`, `FallbackDataSource`, `LiveResearchSource`, `OfflineResearchSource`, `Process`, `tools/fetch.py`, `AsciiChart`, `data/`, `test_csv.cpp`, `test_chart.cpp`, `test_live.cpp`, `test_research*.cpp`, the fake fetch scripts |
+| Raby Meelar | Watchlists, portfolio, saving, the FA, ANR and MKT screens, docs | `WatchlistManager`, `PortfolioManager`, `Position`, `Transaction`, `IObserver`, `StorageRepository`, `FinancialsPanel`, `AnalystPanel`, `MarketPanel`, `test_portfolio.cpp`, this README |
 
 `tests/TestRunner.h` and `tests/test_main.cpp` are shared.
 
@@ -209,6 +216,7 @@ The interface sketches in `HANDOFF.md` changed in a few places during the build:
 - `MarketDataService::load()` was added, so a bad data file is reported in the status line. If loading happened in the constructor, it would throw while `TerminalApp` was being built.
 - `WatchlistManager` gained `hasList()`, `pinSymbol()` and `moveSymbol()`. Pinning is in the MVP, and `moveSymbol()` lets undo put a removed or pinned symbol back where it was.
 - `PortfolioManager::restore()` takes the starting cash and the trade list, and `startingCash()` was added, because positions are rebuilt from the trades.
+- Function screens (phases 6 and 7) were also outside the original MVP. They added `IResearchSource`, `ResearchService`, `FunctionPanel` and `OpenFunctionCommand`.
 - Live data (phase 5) was outside the original MVP. `IDataSource` gained `fetchQuotes()`, `search()` and `label()`, and `MarketDataService` gained `refresh()`, `ensure()` and `lookup()`.
 - `RemoveFromWatchlistCommand` and `PinSymbolCommand` were added for `watch remove` and `watch pin`, and `CommandRegistry::run()` returns a small `Result` with the message and whether it succeeded.
 - `Format` and `Theme` were added under `src/ui/` for number formatting and the colour palette.
