@@ -1,10 +1,14 @@
 // Owner: Raby Meelar
-// MKT: Market overview. Major indices and today's most active stocks.
-// Phase 7. Until it is built, this placeholder says so.
+// MKT: Market overview. The major US indices and today's most active stocks.
+// Market-wide, so it has no symbol. j and k move through the list when it is
+// longer than the panel.
 #pragma once
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
+#include "core/Quote.h"
 #include "ui/FunctionPanel.h"
 
 class ResearchService;
@@ -12,7 +16,8 @@ class MarketDataService;
 
 class MarketPanel : public FunctionPanel {
 public:
-    // References: TerminalApp owns both services, and they outlive the workspace and its panels.
+    // Reference: TerminalApp owns the research service, and it outlives the workspace and its panels.
+    // The market service is not used (MKT has no symbol), but every screen is built the same way.
     MarketPanel(ResearchService& research, MarketDataService& market);
 
     std::string code() const override;
@@ -23,6 +28,10 @@ public:
 
 private:
     ResearchService& research_;
-    MarketDataService& market_;
-    std::string symbol_;
+    // By value: snapshots taken in load(), so render() never fetches and a later
+    // ResearchService::clear() cannot leave this screen pointing at freed data.
+    std::vector<Quote> indices_;
+    std::vector<Quote> active_;
+    std::string activeError_;  // why the most active list is missing, if it is
+    std::size_t cursor_ = 0;   // row index across both lists, indices first
 };
