@@ -57,17 +57,7 @@ bool LiveDataSource::isValidQuery(const std::string& query) {
 }
 
 void LiveDataSource::runScript(const std::vector<std::string>& args) const {
-    std::vector<std::string> command = {python_, script_};
-    command.insert(command.end(), args.begin(), args.end());
-    process::Result result = process::run(command);
-    if (result.exitCode != 0) {
-        std::string reason = process::lastLine(result.output);
-        // "error: ..." comes from fetch.py; anything else (python not found, ...) is shown as is.
-        if (reason.rfind("error: ", 0) == 0) {
-            reason = reason.substr(7);
-        }
-        throw std::runtime_error("live data: " + (reason.empty() ? "fetch failed" : reason));
-    }
+    process::runScript(python_, script_, args);
 }
 
 std::vector<Quote> LiveDataSource::loadQuotes() {

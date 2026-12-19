@@ -64,4 +64,18 @@ std::string lastLine(const std::string& output) {
     return output.substr(start, end - start + 1);
 }
 
+void runScript(const std::string& python, const std::string& script, const std::vector<std::string>& args) {
+    std::vector<std::string> command = {python, script};
+    command.insert(command.end(), args.begin(), args.end());
+    Result result = run(command);
+    if (result.exitCode != 0) {
+        std::string reason = lastLine(result.output);
+        // "error: ..." comes from fetch.py; anything else (python not found, ...) is shown as is.
+        if (reason.rfind("error: ", 0) == 0) {
+            reason = reason.substr(7);
+        }
+        throw std::runtime_error("live data: " + (reason.empty() ? "fetch failed" : reason));
+    }
+}
+
 }  // namespace process

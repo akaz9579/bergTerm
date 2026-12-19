@@ -11,8 +11,10 @@
 
 #include "commands/CommandRegistry.h"
 #include "core/IDataSource.h"
+#include "core/IResearchSource.h"
 #include "core/MarketDataService.h"
 #include "core/PortfolioManager.h"
+#include "core/ResearchService.h"
 #include "core/WatchlistManager.h"
 #include "storage/StorageRepository.h"
 #include "ui/CommandPalette.h"
@@ -20,8 +22,9 @@
 
 class TerminalApp {
 public:
-    // unique_ptr by value: main hands over ownership of the data source, which moves into market_.
-    TerminalApp(std::unique_ptr<IDataSource> source, std::string userDir, double startingCash);
+    // unique_ptr by value: main hands over ownership of both sources, which move into market_ and research_.
+    TerminalApp(std::unique_ptr<IDataSource> source, std::unique_ptr<IResearchSource> research,
+                std::string userDir, double startingCash);
 
     // The panels and commands hold references into this object, so it must never be copied.
     TerminalApp(const TerminalApp&) = delete;
@@ -53,6 +56,7 @@ private:
     // so the services exist before workspace_ (whose panels hold references to
     // them) and are destroyed after it.
     MarketDataService market_;
+    ResearchService research_;
     WatchlistManager watchlists_;
     PortfolioManager portfolio_;
     StorageRepository storage_;

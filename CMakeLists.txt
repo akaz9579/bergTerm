@@ -32,6 +32,7 @@ add_library(core STATIC
   src/core/MarketDataService.cpp
   src/core/WatchlistManager.cpp
   src/core/PortfolioManager.cpp
+  src/core/ResearchService.cpp
 )
 target_include_directories(core PUBLIC src)
 target_compile_options(core PRIVATE ${TL_WARNINGS})
@@ -44,6 +45,8 @@ add_library(storage STATIC
   src/storage/Process.cpp
   src/storage/LiveDataSource.cpp
   src/storage/FallbackDataSource.cpp
+  src/storage/LiveResearchSource.cpp
+  src/storage/OfflineResearchSource.cpp
 )
 target_link_libraries(storage PUBLIC core)
 target_compile_options(storage PRIVATE ${TL_WARNINGS})
@@ -57,6 +60,7 @@ add_executable(terminal_lite
   src/commands/RemoveFromWatchlistCommand.cpp
   src/commands/OpenSymbolCommand.cpp
   src/commands/PinSymbolCommand.cpp
+  src/commands/OpenFunctionCommand.cpp
   src/commands/CommandRegistry.cpp
   src/ui/TerminalApp.cpp
   src/ui/Workspace.cpp
@@ -67,6 +71,15 @@ add_executable(terminal_lite
   src/ui/panels/ChartPanel.cpp
   src/ui/panels/WatchlistPanel.cpp
   src/ui/panels/PortfolioPanel.cpp
+  # Phase 6 function screens
+  src/ui/functions/DescriptionPanel.cpp
+  src/ui/functions/HistoryPanel.cpp
+  src/ui/functions/NewsPanel.cpp
+
+  # Phase 7 function screens
+  src/ui/functions/FinancialsPanel.cpp
+  src/ui/functions/AnalystPanel.cpp
+  src/ui/functions/MarketPanel.cpp
 )
 # component pulls in dom and screen; naming all three makes the linker warn about duplicates.
 target_link_libraries(terminal_lite PRIVATE storage ftxui::component)
@@ -83,6 +96,12 @@ add_executable(tests
   tests/test_portfolio.cpp
   tests/test_chart.cpp
   tests/test_live.cpp
+  tests/test_research.cpp
+
+  tests/test_research6.cpp
+
+  tests/test_research7.cpp
+
   src/ui/AsciiChart.cpp
 )
 target_link_libraries(tests PRIVATE storage)

@@ -10,12 +10,13 @@ OpenSymbolCommand::OpenSymbolCommand(Workspace& workspace, std::string symbol)
     : workspace_(workspace), symbol_(std::move(symbol)) {}
 
 void OpenSymbolCommand::execute() {
-    previous_ = workspace_.selectedSymbol();
+    previous_ = workspace_.currentView();
+    workspace_.closeFunction();
     workspace_.selectSymbol(symbol_);
 }
 
 void OpenSymbolCommand::undo() {
-    workspace_.selectSymbol(previous_);
+    workspace_.restoreView(previous_);
 }
 
 std::string OpenSymbolCommand::name() const {

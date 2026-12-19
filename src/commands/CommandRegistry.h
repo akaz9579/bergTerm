@@ -32,6 +32,9 @@ public:
     // Never throws: every error comes back as a Result with ok == false.
     Result run(const std::string& line);
 
+    // True if verb is registered (case-insensitive).
+    bool has(const std::string& verb) const;
+
     // Undoes the most recent command.
     Result undo();
 

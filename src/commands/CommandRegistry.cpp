@@ -90,3 +90,10 @@ std::vector<std::string> CommandRegistry::usages() const {
     }
     return lines;
 }
+
+bool CommandRegistry::has(const std::string& verb) const {
+    std::string lower = verb;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return entries_.count(lower) > 0 || lower == "undo";
+}

@@ -25,4 +25,8 @@ Result run(const std::vector<std::string>& args);
 // The last non-empty line of the output: where the fetch script puts its error.
 std::string lastLine(const std::string& output);
 
+// Runs "python script args..." for tools/fetch.py. On a non-zero exit, throws
+// std::runtime_error("live data: <the script's error line>").
+void runScript(const std::string& python, const std::string& script, const std::vector<std::string>& args);
+
 }  // namespace process

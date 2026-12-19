@@ -9,6 +9,11 @@
 #   python3 tools/fetch.py search OUTDIR QUERY
 #       OUTDIR/search.tsv        symbol, name, exchange
 #
+# Function screens (each writes OUTDIR/research/<SYMBOL>/<command>.tsv, or
+# OUTDIR/research/market/<command>.tsv for the market-wide ones):
+#   phase 6: profile SYM, bars SYM, news SYM
+#   phase 7: financials SYM, analysts SYM, indices, mostactive
+#
 # Tabs, not commas, because company names and headlines contain commas.
 # On failure it prints "error: ..." as its last line and exits with 1.
 
@@ -106,15 +111,74 @@ def search(yf, outdir, query):
     write_tsv(os.path.join(outdir, "search.tsv"), ["symbol", "name", "exchange"], rows)
 
 
+def research_path(outdir, symbol, command):
+    """Where a function screen's file goes: research/<SYMBOL>/ or research/market/."""
+    folder = symbol.upper() if symbol else "market"
+    return os.path.join(outdir, "research", folder, command + ".tsv")
+
+
+# ---- Phase 6: DES, HP, CN --------------------------------------------------
+
+def profile(yf, outdir, symbol):
+    raise RuntimeError("DES is not built yet (phase 6)")
+
+
+def bars(yf, outdir, symbol):
+    raise RuntimeError("HP is not built yet (phase 6)")
+
+
+def news(yf, outdir, symbol):
+    raise RuntimeError("CN is not built yet (phase 6)")
+
+
+# ---- Phase 7: FA, ANR, MKT -------------------------------------------------
+
+def financials(yf, outdir, symbol):
+    raise RuntimeError("FA is not built yet (phase 7)")
+
+
+def analysts(yf, outdir, symbol):
+    raise RuntimeError("ANR is not built yet (phase 7)")
+
+
+def indices(yf, outdir, symbol):
+    raise RuntimeError("MKT is not built yet (phase 7)")
+
+
+def mostactive(yf, outdir, symbol):
+    raise RuntimeError("MKT is not built yet (phase 7)")
+
+
+# command -> (function, needs a symbol)
+RESEARCH = {
+    "profile": (profile, True),
+    "bars": (bars, True),
+    "news": (news, True),
+    "financials": (financials, True),
+    "analysts": (analysts, True),
+    "indices": (indices, False),
+    "mostactive": (mostactive, False),
+}
+
+
 def main(argv):
-    if len(argv) < 4 or argv[1] not in ("quotes", "search"):
-        raise RuntimeError("usage: fetch.py quotes OUTDIR SYM... | search OUTDIR QUERY")
+    commands = ("quotes", "search") + tuple(RESEARCH)
+    if len(argv) < 3 or argv[1] not in commands:
+        raise RuntimeError("usage: fetch.py quotes OUTDIR SYM... | search OUTDIR QUERY | "
+                           "<research command> OUTDIR [SYM]")
     import yfinance as yf  # imported here so a missing package gives a clear error
     command, outdir = argv[1], argv[2]
-    if command == "quotes":
+    if command == "quotes" and len(argv) >= 4:
         fetch_quotes(yf, outdir, [s.upper() for s in argv[3:]])
-    else:
+    elif command == "search" and len(argv) >= 4:
         search(yf, outdir, " ".join(argv[3:]))
+    elif command in RESEARCH:
+        function, needs_symbol = RESEARCH[command]
+        if needs_symbol and len(argv) != 4:
+            raise RuntimeError(command + " needs one symbol")
+        function(yf, outdir, argv[3].upper() if needs_symbol else "")
+    else:
+        raise RuntimeError(command + " needs more arguments")
 
 
 def give_up():

@@ -14,6 +14,7 @@
 
 #include "commands/AddToWatchlistCommand.h"
 #include "commands/BuyCommand.h"
+#include "commands/OpenFunctionCommand.h"
 #include "commands/OpenSymbolCommand.h"
 #include "commands/PinSymbolCommand.h"
 #include "commands/RemoveFromWatchlistCommand.h"
@@ -73,14 +74,15 @@ void requireArgs(const std::vector<std::string>& args, std::size_t count) {
 
 }  // namespace
 
-TerminalApp::TerminalApp(std::unique_ptr<IDataSource> source, std::string userDir,
-                         double startingCash)
-    // Move: the app takes sole ownership of the data source; the caller's pointer is now empty.
+TerminalApp::TerminalApp(std::unique_ptr<IDataSource> source, std::unique_ptr<IResearchSource> research,
+                         std::string userDir, double startingCash)
+    // Move: the app takes sole ownership of both sources; the caller's pointers are now empty.
     : market_(std::move(source)),
+      research_(std::move(research)),
       portfolio_(startingCash),
       // Copy, not move: the constructor body still needs userDir below.
       storage_(userDir),
-      workspace_(market_, watchlists_, portfolio_) {
+      workspace_(market_, research_, watchlists_, portfolio_) {
     // userDir is "<project>/user", so its parent folder is the project folder.
     std::string parent = std::filesystem::path(userDir).parent_path().string();
     projectRoot_ = parent.empty() ? "" : parent + "/";  // empty means: leave paths as they are
@@ -101,6 +103,31 @@ void TerminalApp::registerCommands() {
     // Copied into each registration (it only captures this), so quote and chart share one lambda.
     registry_.add("quote", "quote SYM", openSymbol);
     registry_.add("chart", "chart SYM", openSymbol);
+    registry_.add("gp", "gp SYM", openSymbol);  // GP, the terminal's price graph, is the chart
+
+    // Function screens. One factory per code, made by this lambda; each captures
+    // this plus its own code by value, so it keeps its copy after this function returns.
+    auto openFunction = [this](const std::string& code, bool needsSymbol) {
+        return [this, code, needsSymbol](const std::vector<std::string>& args) -> std::unique_ptr<ICommand> {
+            if (!needsSymbol) {
+                requireArgs(args, 0);
+                return std::make_unique<OpenFunctionCommand>(workspace_, code, "");
+            }
+            requireArgs(args, 1);
+            std::string symbol = toUpper(args[0]);
+            requireQuote(symbol);  // checks the symbol and loads its quote
+            return std::make_unique<OpenFunctionCommand>(workspace_, code, symbol);
+        };
+    };
+    // Phase 6
+    registry_.add("des", "des SYM", openFunction("DES", true));
+    registry_.add("hp", "hp SYM", openFunction("HP", true));
+    registry_.add("cn", "cn SYM", openFunction("CN", true));
+
+    // Phase 7
+    registry_.add("fa", "fa SYM", openFunction("FA", true));
+    registry_.add("anr", "anr SYM", openFunction("ANR", true));
+    registry_.add("mkt", "mkt", openFunction("MKT", false));
 
     registry_.add("buy", "buy SYM QTY", [this](const std::vector<std::string>& args) {
         requireArgs(args, 2);
@@ -178,6 +205,8 @@ void TerminalApp::refresh() {
     try {
         std::size_t count = market_.refreshAll();
         workspace_.marketChanged();  // the portfolio's total value depends on the prices
+        research_.clear();           // function screens fetch fresh data too
+        workspace_.reloadFunction();
         setStatus("Refreshed " + std::to_string(count) + " quote(s)");
     } catch (const std::exception& e) {
         setStatus(e.what(), true);
@@ -249,6 +278,13 @@ void TerminalApp::runLine(const std::string& line) {
     if (words.empty()) {
         return;
     }
+    // Terminal order, "AAPL DES", becomes "des AAPL", so both orders work.
+    const bool secondIsCode = workspace_.isFunctionCode(words.size() == 2 ? words[1] : "") ||
+                              (words.size() == 2 && toLower(words[1]) == "gp");
+    if (secondIsCode && !registry_.has(words[0])) {
+        runLine(words[1] + " " + words[0]);
+        return;
+    }
     if (toLower(words[0]) == "help") {
         showHelp_ = true;
         return;
@@ -309,6 +345,10 @@ bool TerminalApp::handleKey(const Event& event) {
         runLine("undo");
         return true;
     }
+    if (event == Event::Escape && workspace_.functionOpen()) {
+        workspace_.closeFunction();  // back to the quote and chart
+        return true;
+    }
     if (event == Event::Character('r')) {
         runLine("refresh");
         return true;
@@ -361,6 +401,15 @@ Element TerminalApp::renderHelp() const {
         row("watch add LIST SYM", "Add to a watchlist (creates it)"),
         row("watch remove LIST SYM", "Remove from a watchlist"),
         row("watch pin LIST SYM", "Move to the top of a watchlist"),
+        text(""),
+        row("des SYM or SYM des", "Company description"),
+        row("hp SYM", "Historical prices"),
+        row("cn SYM", "Company news"),
+        row("fa SYM", "Financials"),
+        row("anr SYM", "Analyst recommendations"),
+        row("mkt", "Market overview"),
+        row("gp SYM", "Price chart"),
+        row("Escape", "Close a function screen"),
         text(""),
         text("Press any key to close") | color(theme::muted),
     });
