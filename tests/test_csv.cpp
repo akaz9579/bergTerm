@@ -52,6 +52,9 @@ public:
         ++historyLoads;
         return PriceHistory(symbol, {{"2026-01-01", 1.0}, {"2026-01-02", 2.0}});
     }
+    std::vector<Quote> fetchQuotes(const std::vector<std::string>& /*symbols*/) override { return {}; }
+    std::vector<SearchResult> search(const std::string& /*query*/) override { return {}; }
+    std::string label() const override { return "fake"; }
     int historyLoads = 0;
 };
 
@@ -97,6 +100,17 @@ void testWriteFile() {
     csv::writeFile(path, {"a", "b"}, {{"1", "2"}, {"3", "4"}});
     std::vector<csv::Row> rows = csv::readFile(path, {"a", "b"});
     check(rows.size() == 2 && rows[0] == csv::Row({"1", "2"}), "writeFile output reads back");
+}
+
+void testTabDelimiter() {
+    check(csv::splitLine("AAPL\tApple, Inc.\t1.5", '\t') == csv::Row({"AAPL", "Apple, Inc.", "1.5"}),
+          "splitLine with a tab keeps commas inside a field");
+    check(csv::splitLine("a\t", '\t') == csv::Row({"a", ""}), "splitLine keeps a final empty tab field");
+    std::string path = std::string(TERMINAL_LITE_ROOT) + "/build/t_tabs.tsv";
+    std::ofstream(path) << "symbol\tname\nKO\tCoca-Cola Company (The), Inc.\n";
+    std::vector<csv::Row> rows = csv::readFile(path, {"symbol", "name"}, '\t');
+    check(rows.size() == 1 && rows[0][1] == "Coca-Cola Company (The), Inc.", "readFile reads a tab file");
+    std::remove(path.c_str());
 }
 
 void testNumbers() {
@@ -173,6 +187,7 @@ void testMarketDataService() {
 
 void runCsvTests() {
     testSplitLine();
+    testTabDelimiter();
     testReadFile();
     testWriteFile();
     testNumbers();

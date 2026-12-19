@@ -42,6 +42,15 @@ public:
     void selectFromWatchlist();
     // Switches the watchlist panel to the named list.
     void showWatchlist(const std::string& name);
+    // Shows search results in the watchlist panel.
+    void showSearchResults(std::string query, std::vector<SearchResult> results);
+    // True when the watchlist panel has focus (Enter then opens the row under the cursor).
+    bool watchlistHasFocus() const;
+    // The row under the watchlist cursor, or "".
+    std::string watchlistSymbol() const;
+    // Prices changed (refresh): the portfolio panel recomputes its total value and
+    // the chart retries any history that failed before.
+    void marketChanged();
 
 private:
     // Draws one panel inside a titled border; the focused panel's border uses the accent colour.

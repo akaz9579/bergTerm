@@ -97,14 +97,51 @@ It works in three steps:
 
 It returns an empty vector for no values or a zero size. Otherwise it returns exactly `height` strings of exactly `width` characters.
 
-## 8. The tests (`test_csv.cpp`, `test_chart.cpp`)
+## 8. Live data (`tools/fetch.py`, `Process`, `LiveDataSource`, `FallbackDataSource`)
+
+Say: the C++ never talks to the network. A short Python script does the download with `yfinance`, writes tab-separated files into `cache/`, and the C++ reads them with the same `csv::readFile` as the sample data. Tabs, because company names like "Amazon.com, Inc." contain commas; `splitLine` and `readFile` now take the separator as a parameter.
+
+`IDataSource` grew three methods: `fetchQuotes(symbols)` for fresh prices, `search(query)` for finding tickers by name, and `label()` for the status bar. `CsvDataSource` answers them from its files (its prices never change), and `LiveDataSource` runs the script.
+
+`process::run` runs the script with `popen` and captures what it prints:
+
+```cpp
+std::unique_ptr<FILE, PipeCloser> pipe(popen(command.c_str(), "r"));
+...
+int status = pclose(pipe.release());
+```
+
+Say: a pipe from `popen` must be closed with `pclose`, so the `unique_ptr` gets a custom deleter that calls it. If reading throws, the destructor still closes the pipe (RAII). At the end I call `release()` and close it myself, because I need `pclose`'s return value to get the exit code.
+
+Security: symbols and search text come from the user and end up in a shell command. Two defences:
+
+1. `isValidSymbol` and `isValidQuery` allow only a small set of characters (letters, digits and a few like `.` `-` `^`). `quote aa;ls` is refused before anything runs. The symbol also becomes a file name under `cache/history/`, so `/` is not allowed either.
+2. `shellQuote` wraps every argument in single quotes, so even an allowed character cannot start a new command.
+
+If the script fails, it prints `error: ...` as its last line and exits with 1. `runScript` takes that line (`process::lastLine`) and throws `std::runtime_error("live data: ...")`, so the status bar shows the real reason, not yfinance's noise.
+
+`FallbackDataSource` is the Decorator pattern: it is an `IDataSource` that wraps two others and owns both through `unique_ptr`. `loadQuotes()` tries the live one; if that throws (no internet, no Python, Yahoo blocking us), it remembers why and uses the sample source for the rest of the session. A later failure, like one refresh timing out, is shown as an error instead, so live and sample prices are never mixed. `active()` returns a raw, non-owning pointer to whichever is in use.
+
+`MarketDataService` gained `refresh(symbols)`, `ensure(symbol)` and `lookup(query)`. `refresh` replaces an existing quote in place and pushes new ones on the end, and drops the cached history so the chart reloads. Because the vector can grow, a `Quote*` from `find()` must be used straight away and never stored. That is already how every caller uses it.
+
+## 9. The tests (`test_csv.cpp`, `test_chart.cpp`, `test_live.cpp`)
 
 - We use a tiny `check(condition, message)` function from `tests/TestRunner.h` instead of `assert`. It records a failure and keeps going, so one run reports every broken test, and it still works when `NDEBUG` turns `assert` off.
 - `FakeDataSource` is a test double. It implements `IDataSource` with hard-coded quotes and counts how many times `loadHistory` is called. Passing it to `MarketDataService` proves the Strategy works, and the counter proves the history cache only loads once.
 - The CSV tests write small files to `build/` and check splitting, the header and field-count errors with their line numbers, blank lines, empty files, number parsing, and that writing then reading gives back the same rows.
+- The live tests never touch the network. `tests/fake_fetch.sh` takes the same arguments as `fetch.py` and writes canned files, and the test runs it with `sh` instead of Python. They check reading the files (including a name with a comma), the error line from a failed fetch, that bad symbols are refused before the script runs, that an argument like `x; echo injected` stays one argument, the fallback switching and its label, and that `refresh` replaces prices and drops the cached history.
 - The chart tests check the output size, a rise going bottom-left to top-right, a fall the other way, a flat series in the middle, a single value, stretching, sampling and the `|` connections.
 
 ## Likely questions and answers
+
+Why a Python script and not an HTTP library in C++?
+Doing it in C++ needs libcurl and a JSON parser, two new libraries and a lot of code. The script is about 100 lines, and the C++ side reuses the CSV reader. It also keeps the network out of the C++, so the tests run without it.
+
+How do you stop someone typing a shell command as a ticker?
+Two layers: the symbol is checked against an allowed set of characters before anything runs, and every argument is single-quoted for the shell. A test checks that `x; echo injected` comes out as one argument.
+
+What happens if Yahoo is down during the demo?
+At startup, `FallbackDataSource` switches to the sample data and the status bar says why. We also run the main demo with `--offline`.
 
 Why does `find` return a pointer and not a reference?
 A reference cannot be null, and an unknown symbol is a normal case, not an error. A null pointer says "not found" without an exception. The pointer does not own anything and points into the service's own vector.

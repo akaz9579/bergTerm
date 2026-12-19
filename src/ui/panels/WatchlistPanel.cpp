@@ -15,6 +15,13 @@ WatchlistPanel::WatchlistPanel(const WatchlistManager& watchlists, const MarketD
 
 // Returns a copy: a snapshot, so the caller is safe even if the list changes afterwards.
 std::vector<std::string> WatchlistPanel::visibleSymbols() const {
+    if (showingSearch_) {
+        std::vector<std::string> found;
+        for (const SearchResult& r : searchResults_) {
+            found.push_back(r.symbol);
+        }
+        return found;
+    }
     // The list may have been removed (for example by undo), so check before symbols() throws.
     if (!currentList_.empty() && watchlists_.hasList(currentList_)) {
         return watchlists_.symbols(currentList_);
@@ -32,11 +39,24 @@ std::string WatchlistPanel::selectedSymbol() const {
 }
 
 void WatchlistPanel::showList(const std::string& name) {
+    showingSearch_ = false;
     currentList_ = name;
     cursor_ = 0;
 }
 
+// By value then moved: the panel keeps its own copies with no extra copying.
+void WatchlistPanel::showSearchResults(std::string query, std::vector<SearchResult> results) {
+    showingSearch_ = true;
+    searchQuery_ = std::move(query);
+    searchResults_ = std::move(results);
+    cursor_ = 0;
+}
+
 void WatchlistPanel::switchList(int step) {
+    if (showingSearch_) {
+        showList(currentList_);  // leave the results and go back to the list shown before
+        return;
+    }
     std::vector<std::string> views = watchlists_.listNames();
     views.insert(views.begin(), "");  // "" is the all-symbols view
     int current = 0;
@@ -51,6 +71,9 @@ void WatchlistPanel::switchList(int step) {
 }
 
 std::string WatchlistPanel::title() const {
+    if (showingSearch_) {
+        return "Search " + searchQuery_ + ", Enter opens";
+    }
     if (!currentList_.empty() && watchlists_.hasList(currentList_)) {
         return "Watchlist " + currentList_;
     }
@@ -60,7 +83,7 @@ std::string WatchlistPanel::title() const {
 Element WatchlistPanel::render(bool focused) {
     std::vector<std::string> symbols = visibleSymbols();
     if (symbols.empty()) {
-        return text("No symbols") | color(theme::muted);
+        return text(showingSearch_ ? "No matches. h or l goes back." : "No symbols") | color(theme::muted);
     }
     if (cursor_ >= symbols.size()) {
         cursor_ = symbols.size() - 1;  // the list got shorter since the last frame
@@ -83,6 +106,15 @@ Element WatchlistPanel::render(bool focused) {
             last,
             change | align_right | size(WIDTH, EQUAL, 9),
         });
+        if (showingSearch_ && q == nullptr) {
+            // Not loaded yet: show the name instead of a price.
+            const SearchResult& r = searchResults_[i];
+            row = hbox({
+                text(symbols[i]) | size(WIDTH, EQUAL, 9),
+                text(r.name) | color(theme::muted) | flex,
+                text(" " + r.exchange) | color(theme::muted),
+            });
+        }
         if (i == cursor_) {
             // focus tells frame which row to keep on screen when the list is longer than the panel.
             row = focused ? (row | inverted | focus) : (row | bold | focus);

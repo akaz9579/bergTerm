@@ -15,9 +15,10 @@ The code has three layers that only call downward:
 
 `core` never includes FTXUI. That rule is enforced by CMake: the `core` library does not link FTXUI, so an FTXUI include there would not compile. That also lets the tests build without FTXUI.
 
-## The four design patterns, one line each
+## The design patterns, one line each
 
-- Strategy: `MarketDataService` gets data through the `IDataSource` interface. `CsvDataSource` is one strategy; a live API source would be another, and the service would not change.
+- Strategy: `MarketDataService` gets data through the `IDataSource` interface. `CsvDataSource` (sample files) and `LiveDataSource` (Yahoo Finance through a Python script) are two strategies, and the service does not know which one it has.
+- Decorator: `FallbackDataSource` is also an `IDataSource`. It wraps the live and sample sources and switches to the sample one if live data cannot load at startup.
 - Command: every palette action that changes state is an `ICommand` object with `execute()` and `undo()`. `CommandRegistry` keeps executed commands so `u` can undo them newest first.
 - Observer: `PortfolioManager` notifies its `IObserver`s after every change. `PortfolioPanel` is one, so a buy shows up on screen immediately.
 - Repository: `StorageRepository` is the only class that knows the file formats. The domain classes never touch files.
@@ -26,7 +27,7 @@ The code has three layers that only call downward:
 
 Know this cold, because ownership questions are the most likely.
 
-1. `main.cpp` creates a `CsvDataSource` with `std::make_unique` and moves it into `TerminalApp`.
+1. `main.cpp` creates a `CsvDataSource` with `std::make_unique`. For live data it also creates a `LiveDataSource` and moves both into a `FallbackDataSource`, which owns them through two `unique_ptr`s. Whichever is the result moves into `TerminalApp`.
 2. `TerminalApp` moves it into `MarketDataService`, which owns it through a `std::unique_ptr<IDataSource>`. One owner, so `unique_ptr`.
 3. `TerminalApp` owns every service, the workspace, the palette and the registry as plain members (by value).
 4. Members are built in the order they are declared and destroyed in reverse. The services are declared before `workspace_`, so they exist before the panels that reference them and outlive them.
@@ -54,8 +55,10 @@ cmake --build build && ./build/tests
 ```
 
 ```bash
-rm -rf user && ./build/terminal_lite
+rm -rf user && ./build/terminal_lite --offline
 ```
+
+Leave out `--offline` for live prices (it needs the `.venv` with `yfinance`; see the README).
 
 `docs/DEMO.md` has the full demo, with the exact numbers that appear on screen.
 

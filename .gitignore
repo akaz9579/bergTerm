@@ -4,3 +4,6 @@ user/
 .venv/
 cache/
 __pycache__/
+.venv/
+cache/
+__pycache__/

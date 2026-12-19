@@ -18,6 +18,8 @@ public:
     void setSymbol(const std::string& symbol);
     // The space available inside the panel border, in characters. Workspace sets it every frame.
     void setArea(int width, int height);
+    // Forgets remembered history errors, so the next frame tries again (after a refresh).
+    void clearFailures();
 
     std::string title() const override;
     ftxui::Element render(bool focused) override;

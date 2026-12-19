@@ -55,8 +55,10 @@ Element ChartPanel::render(bool /*focused*/) {
         history = &market_.history(symbol_);
     } catch (const std::out_of_range&) {
         return text("No history for " + symbol_) | color(theme::muted);
-    } catch (const std::runtime_error& e) {
-        // A malformed history file shows its error here instead of crashing the app.
+    } catch (const std::exception& e) {
+        // A malformed history file or a failed live fetch shows its error here instead of
+        // crashing the app (an exception escaping render() would end the program).
+        // Remembered so the file is not re-read every frame; clearFailures() forgets it.
         failures_[symbol_] = e.what();
         return paragraph(e.what()) | color(theme::down);
     }
@@ -120,4 +122,8 @@ Element ChartPanel::render(bool /*focused*/) {
 
 bool ChartPanel::handleEvent(const Event& /*event*/) {
     return false;
+}
+
+void ChartPanel::clearFailures() {
+    failures_.clear();
 }

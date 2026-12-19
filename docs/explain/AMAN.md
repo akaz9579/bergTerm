@@ -105,10 +105,20 @@ Each concrete command stores exactly what it needs to reverse itself:
 
 The services are held as references because `TerminalApp` owns them and they outlive every command.
 
-## 8. `CommandRegistry`
+## 8. Live data in the UI
+
+- `main.cpp` reads `--offline`. Without it, it builds a `LiveDataSource` (using `.venv/bin/python3` if it exists) and wraps it and the `CsvDataSource` in a `FallbackDataSource`, then moves that into `TerminalApp`. The app only ever sees an `IDataSource`.
+- `requireQuote(symbol)` is called by the `quote`, `chart`, `buy`, `sell` and `watch add` factories. It calls `MarketDataService::ensure()`, which fetches the symbol if it is not loaded yet. So any ticker works, not just the starting ten. `buy` and `sell` parse the quantity first, so a typo never waits on the network.
+- `search NAME` and `refresh` (also the `r` key) are handled in `runLine()`, like `help`. They only change what is on screen, so they are not commands: nothing to undo, nothing to save.
+- Search results show in the watchlist panel, which keeps its own copy of them (`showSearchResults` takes the vector by value and moves it in). Enter with the watchlist focused runs `quote` on the row under the cursor, which loads it.
+- After a refresh, `Workspace::marketChanged()` calls `PortfolioPanel::refresh()`. The portfolio only notifies its observers when trades change, not when prices change, so the panel has to be told.
+- `loadSavedSymbols()` runs after the user files load and fetches any saved watchlist or portfolio symbol that is not in the starting ten, so a PLTR position has a price after a restart.
+- The right side of the status line comes from `market_.sourceLabel()`, so it always says whether prices are live or sample.
+
+## 9. `CommandRegistry`
 
 - `Factory` is `std::function<std::unique_ptr<ICommand>(const std::vector<std::string>&)>`, so any lambda with that shape can be registered.
-- `run()` splits the line with `istringstream >>`, looks up the verb, and handles two kinds of error separately. If the factory throws, the message gets the usage line added ("Usage: buy SYM QTY"). If `execute()` throws (not enough cash, say), the message is shown as is, and the command is not added to history.
+- `run()` splits the line with `istringstream >>`, looks up the verb, and handles errors separately. If the factory throws `std::invalid_argument` (bad words), the message gets the usage line added. ("Usage: buy SYM QTY"). If it throws anything else (a live fetch failing), the message is shown alone. If `execute()` throws (not enough cash, say), the message is shown as is, and the command is not added to history.
 - On success the command is moved into `history_`, which is its only owner.
 - `undo()` calls `undo()` on the newest command first and only pops it if that worked. If undo throws, the command stays, so nothing is lost.
 - `run()` never throws. Every error comes back as a `Result` with `ok == false`, which `TerminalApp` shows in red.

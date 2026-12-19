@@ -1,6 +1,6 @@
 // Owner: Aman Kazi
 // Lists symbols with their price and change; arrows or j/k move the cursor.
-// Shows the current watchlist, or every sample symbol when no watchlist exists yet.
+// Shows the current watchlist, every loaded symbol, or the results of a search.
 // Seams: reads WatchlistManager (Raby) and MarketDataService (Adib).
 #pragma once
 
@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/SearchResult.h"
 #include "ui/IPanel.h"
 
 class WatchlistManager;
@@ -21,6 +22,8 @@ public:
     std::string selectedSymbol() const;
     // Shows the named watchlist ("" shows all symbols) with the cursor on its first row.
     void showList(const std::string& name);
+    // Shows search results until the user switches list with h/l (or Left/Right).
+    void showSearchResults(std::string query, std::vector<SearchResult> results);
 
     std::string title() const override;
     ftxui::Element render(bool focused) override;
@@ -38,4 +41,8 @@ private:
     // The list is remembered by name, not by pointer, so a removed list cannot leave a dangling pointer.
     std::string currentList_;
     std::size_t cursor_ = 0;
+    // Search results by value: the panel keeps its own copy to show.
+    bool showingSearch_ = false;
+    std::string searchQuery_;
+    std::vector<SearchResult> searchResults_;
 };

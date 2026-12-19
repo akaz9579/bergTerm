@@ -14,7 +14,7 @@ Do these in order. All three of you do all of them unless a step names a person.
 5. Practise out loud. Say your script to someone (or to the wall) with the code open. Then answer the "likely questions" at the end of your script without reading the answers.
 6. Cross-review one module you did not write: Aman takes `PortfolioManager`, Adib takes `ChartPanel` and `CommandRegistry`, Raby takes `Csv`. Spend 10 minutes with its owner going through it.
 7. Rehearse `docs/DEMO.md` together once, start to finish, from a clean state (`rm -rf user`). Each person drives their own part.
-8. On the day, build before you walk in, keep a terminal at least 110 by 30, and start with `rm -rf user` so the numbers match the demo script.
+8. On the day, build before you walk in, keep a terminal at least 110 by 30, and start with `rm -rf user` and use `--offline` so the numbers match the demo script. Show live data at the end, as its own part, so a slow or blocked connection cannot spoil the rest.
 
 ## Part 2: hands-on walkthrough
 
@@ -22,7 +22,17 @@ Every step says what to type and what you should see. If what you see differs, s
 
 ### Step 1: build and test
 
-From the `bergTerm/` folder:
+From the `bergTerm/` folder, first set up Python for live data (once):
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+.venv/bin/pip install yfinance
+```
+
+Then build:
 
 ```bash
 cmake -S . -B build
@@ -42,11 +52,13 @@ You should see `All tests passed`. If a test fails, the line names the test and 
 
 ### Step 2: start from a clean state
 
+Steps 2 to 10 use the sample data, so the numbers below are exactly what you will see. Step 11 is live data.
+
 ```bash
-rm -rf user && ./build/terminal_lite
+rm -rf user && ./build/terminal_lite --offline
 ```
 
-`user/` is where your trades and watchlists are saved. Deleting it gives you a fresh 100,000.00 account and no watchlists.
+`user/` is where your trades and watchlists are saved. Deleting it gives you a fresh 100,000.00 account and no watchlists. `--offline` means the bundled sample prices, which never change.
 
 You should see four panels. On the left, the watchlist (all ten symbols) above the portfolio (cash 100,000.00, no positions). On the right, the quote for AAPL above its chart. At the bottom, the status line says `Loaded 10 symbols`, the label says the data is simulated, and a row of key hints sits below it.
 
@@ -157,7 +169,7 @@ cat user/transactions.csv
 
 You should see the header `side,symbol,quantity,price` and one row, `buy,AAPL,10,198.74`. `user/portfolio.csv` has the starting cash and current cash, and `user/watchlists.csv` has `tech,NVDA`.
 
-4. Start the app again with `./build/terminal_lite`. The AAPL position, the cash and the `tech` list are all back. Press `u`: `Nothing to undo`, because undo history is kept in memory only.
+4. Start the app again with `./build/terminal_lite --offline`. The AAPL position, the cash and the `tech` list are all back. Press `u`: `Nothing to undo`, because undo history is kept in memory only.
 
 The app also saves after every change, so a crash loses nothing.
 
@@ -171,16 +183,31 @@ This is a good one to show if asked about error handling.
 
 Do not edit files in `data/` for this. If you do, put them back exactly, for example by copying the folder first and restoring it.
 
+### Step 11: live data
+
+Prices here are real and change, so your numbers will differ from anyone else's.
+
+1. Start fresh with live data: `rm -rf user && ./build/terminal_lite`. The terminal prints `Fetching live prices...` for a few seconds, then the app opens. The right side of the status line says `Live prices from Yahoo Finance, may be delayed`.
+2. Open a ticker that is not in the starting ten: `/quote pltr`. It takes a second to fetch, then the quote and a one-year chart appear.
+3. Search by company name: `/search johnson`. The watchlist panel turns into a results list titled `Search johnson, Enter opens`. Press `j` to move, then Enter to load one. `h` or `l` returns to the normal list.
+4. Buy something new: `/buy pltr 10`. It trades at the live price.
+5. Press `r`. The status line says how many quotes were refreshed, and the portfolio total uses the new prices.
+6. Try `/quote zzzzq`. The status line says there is no data for ZZZZQ.
+7. Try `/quote aa;ls`. It is refused as not a valid symbol, before anything runs. This is the check that stops typed text from becoming a shell command.
+8. Quit and start again. The PLTR position is back with a live price, even though PLTR is not in the starting ten, because the app fetches every saved symbol at startup.
+
+To see the fallback, temporarily rename `.venv` (`mv .venv .venv_off`) and start the app. Python without `yfinance` fails, so the status line says the sample data is in use and why. Rename it back with `mv .venv_off .venv`.
+
 ## Part 3: what each key and command runs
 
 Read this with the code open. Each line is the chain of function calls, top to bottom. Owners are in brackets.
 
 ### Starting the app
 
-1. `main()` builds a `CsvDataSource` and moves it into `TerminalApp` [Aman].
+1. `main()` builds a `CsvDataSource`. Unless you passed `--offline`, it also builds a `LiveDataSource` and wraps both in a `FallbackDataSource`. The result moves into `TerminalApp` [Aman].
 2. The `TerminalApp` constructor moves the source into `MarketDataService` and calls `registerCommands()`. `run()` then calls `loadData()` [Aman].
-3. `loadData()` calls `MarketDataService::load()`, which calls `CsvDataSource::loadQuotes()`, which calls `csv::readFile()` [Adib].
-4. Then `StorageRepository::loadWatchlists()` and `loadPortfolio()` [Raby]. If both succeed, `canSave_` becomes true.
+3. `loadData()` calls `MarketDataService::load()`, which calls `loadQuotes()` on the source [Adib]. With live data, `FallbackDataSource::loadQuotes()` tries `LiveDataSource::loadQuotes()` and, if that throws, uses `CsvDataSource::loadQuotes()` from then on.
+4. Then `StorageRepository::loadWatchlists()` and `loadPortfolio()` [Raby]. If both succeed, `canSave_` becomes true, and `loadSavedSymbols()` fetches any saved symbol that is not loaded yet.
 5. `run()` starts the FTXUI loop. Every frame, the renderer lambda calls `Workspace::render()`, which calls each panel's `render()` through `IPanel*` [Aman].
 
 ### Keys
@@ -190,6 +217,8 @@ Read this with the code open. Each line is the chain of function calls, top to b
 - `Tab`: `handleKey()` calls `Workspace::focusNext()`, which steps through `focusOrder_`.
 - `/`: `handleKey()` calls `CommandPalette::open()`. From then on every key goes to `CommandPalette::handleEvent()` until Enter or Escape.
 - `u`: `handleKey()` calls `runLine("undo")`. `CommandRegistry::run()` sees the word `undo` and calls `CommandRegistry::undo()`, which calls `undo()` on the newest command. Then `runLine()` calls `saveAll()`.
+- `r`: `handleKey()` calls `runLine("refresh")`, which calls `TerminalApp::refresh()`. That calls `MarketDataService::refreshAll()`, which calls `fetchQuotes()` on the data source for every loaded symbol, then `Workspace::marketChanged()` so the portfolio total is recomputed.
+- Enter with the watchlist focused: `handleKey()` reads `Workspace::watchlistSymbol()` and calls `runLine("quote " + symbol)`.
 - `?`: sets `showHelp_`, and the renderer draws `renderHelp()` on top.
 - `q`: the `CatchEvent` lambda in `run()` calls `saveAll()` and exits the loop.
 - Resize: nothing special. The next frame reads `ftxui::Terminal::Size()` and recomputes the chart area.
@@ -197,6 +226,8 @@ Read this with the code open. Each line is the chain of function calls, top to b
 ### Commands
 
 When you press Enter in the palette, `handleKey()` calls `CommandPalette::takeSubmitted()` and passes the text to `runLine()`, which calls `CommandRegistry::run()`. `run()` splits the words, finds the factory for the first word, and calls it. The factory checks the words and builds a command object. Then `run()` calls `execute()`, stores the command for undo, and returns a message. `runLine()` shows the message and calls `saveAll()`.
+
+Before building `quote`, `chart`, `buy`, `sell` or `watch add`, the factory calls `TerminalApp::requireQuote()`. That calls `MarketDataService::ensure()`, which fetches the symbol from the data source if it is not loaded yet. With live data: `LiveDataSource::fetchQuotes()` checks the symbol with `isValidSymbol()`, runs `fetch.py quotes` through `process::run()`, and reads `cache/quotes.tsv`.
 
 What `execute()` and `undo()` do for each command:
 
@@ -206,6 +237,7 @@ What `execute()` and `undo()` do for each command:
 - `watch add`: `AddToWatchlistCommand`. Execute calls `WatchlistManager::createList()` if the list is new, then `addSymbol()`. Undo calls `removeSymbol()`, or `removeList()` if it created the list.
 - `watch remove`: `RemoveFromWatchlistCommand`. Execute remembers the index, then calls `removeSymbol()`. Undo calls `addSymbol()` and `moveSymbol()` back to that index.
 - `watch pin`: `PinSymbolCommand`. Execute remembers the index, then calls `pinSymbol()`. Undo calls `moveSymbol()`.
+- `search`: handled in `runLine()`, which calls `TerminalApp::search()`. That calls `MarketDataService::lookup()`, which calls the data source's `search()`. With live data that is `LiveDataSource::search()`, which checks the text with `isValidQuery()`, runs `fetch.py search` through `process::run()`, and reads `cache/search.tsv`. The results go to `Workspace::showSearchResults()`.
 - `help` is handled in `runLine()` before the registry, and `undo` at the top of `CommandRegistry::run()`. Neither has a factory, because neither is a command that can itself be undone.
 
 After a successful `watch` command, `runLine()` also calls `Workspace::showWatchlist()` so the list you changed is on screen.

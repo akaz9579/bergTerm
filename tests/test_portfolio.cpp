@@ -37,6 +37,9 @@ class OneQuoteSource : public IDataSource {
 public:
     std::vector<Quote> loadQuotes() override { return {{"AAA", "Alpha", 12.0, 10.0}}; }
     PriceHistory loadHistory(const std::string& symbol) override { return PriceHistory(symbol, {}); }
+    std::vector<Quote> fetchQuotes(const std::vector<std::string>& /*symbols*/) override { return {}; }
+    std::vector<SearchResult> search(const std::string& /*query*/) override { return {}; }
+    std::string label() const override { return "one quote"; }
 };
 
 void testBuyAndSell() {

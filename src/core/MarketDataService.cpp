@@ -56,3 +56,41 @@ const PriceHistory& MarketDataService::history(const std::string& symbol) {
     auto inserted = histories_.emplace(symbol, source_->loadHistory(symbol));
     return inserted.first->second;
 }
+
+std::size_t MarketDataService::refresh(const std::vector<std::string>& symbols) {
+    std::vector<Quote> fresh = source_->fetchQuotes(symbols);
+    for (const Quote& q : fresh) {
+        auto it = std::find_if(quotes_.begin(), quotes_.end(),
+                               [&q](const Quote& existing) { return existing.symbol == q.symbol; });
+        if (it != quotes_.end()) {
+            *it = q;  // replace in place, so pointers to it stay valid
+        } else {
+            quotes_.push_back(q);
+        }
+        histories_.erase(q.symbol);  // the source may have newer history too
+    }
+    return fresh.size();
+}
+
+std::size_t MarketDataService::refreshAll() {
+    std::vector<std::string> symbols;
+    for (const Quote& q : quotes_) {
+        symbols.push_back(q.symbol);
+    }
+    return refresh(symbols);
+}
+
+const Quote* MarketDataService::ensure(const std::string& symbol) {
+    if (find(symbol) == nullptr) {
+        refresh({symbol});
+    }
+    return find(symbol);
+}
+
+std::vector<SearchResult> MarketDataService::lookup(const std::string& query) {
+    return source_->search(query);
+}
+
+std::string MarketDataService::sourceLabel() const {
+    return source_->label();
+}

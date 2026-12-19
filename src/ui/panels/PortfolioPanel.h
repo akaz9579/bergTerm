@@ -30,10 +30,12 @@ public:
     ftxui::Element render(bool focused) override;
     bool handleEvent(const ftxui::Event& event) override;
 
-private:
-    // Copies the portfolio's numbers into the snapshot below. Called once at start
-    // and then only from onPortfolioChanged(), so render() shows the last notified state.
+    // Copies the portfolio's numbers into the snapshot below. Called at start, from
+    // onPortfolioChanged(), and by Workspace after prices are refreshed (the total
+    // value depends on prices, which the portfolio does not notify about).
     void refresh();
+
+private:
 
     // Non-const reference: needed to add and remove this panel as an observer. The portfolio outlives the panel.
     PortfolioManager& portfolio_;

@@ -1,10 +1,10 @@
 <!-- Owner: Raby Meelar (docs), shared by all three -->
 # Demo script
 
-Each person drives the part they wrote and names the C++ idea behind it. Start from a clean state so the numbers below match what appears on screen.
+Each person drives the part they wrote and names the C++ idea behind it. Parts 1 to 5 use the sample data, so the numbers below match what appears on screen. Part 6 is live data, done last so a slow connection cannot spoil the rest.
 
 ```bash
-rm -rf user && cmake --build build && ./build/terminal_lite
+rm -rf user && cmake --build build && ./build/terminal_lite --offline
 ```
 
 Use a terminal of at least 110 by 30 so the chart has room.
@@ -37,10 +37,17 @@ Use a terminal of at least 110 by 30 so the chart has room.
 
 ## 5. Raby: saving across a restart
 
-1. Press `q`, then start the app again with `./build/terminal_lite`.
+1. Press `q`, then start the app again with `./build/terminal_lite --offline`.
 2. Press `l` to show `tech`. It holds NVDA, and the AAPL position and the cash are back.
 3. Talking point: `StorageRepository` is the only class that knows the file formats (Repository). Open `user/transactions.csv` to show the one saved trade.
 
+## 6. Adib: live data
+
+1. Press `q`, then run `rm -rf user && ./build/terminal_lite` (no `--offline`). The status line now says `Live prices from Yahoo Finance, may be delayed`.
+2. Type `/search palantir`, press `j` or stay on the first row, and press Enter. PLTR loads with a one-year chart.
+3. Type `/quote aa;ls`. It is refused as not a valid symbol before anything runs.
+4. Talking point: `LiveDataSource` is a second strategy behind the same `IDataSource` interface, so `MarketDataService` did not change. The C++ runs `tools/fetch.py` through `popen`, owned by a `unique_ptr` whose deleter calls `pclose`, and reads the files it writes with the same CSV code. `FallbackDataSource` (Decorator) switches to the sample data if live data cannot load, which is why parts 1 to 5 never depend on the network.
+
 ## If something goes wrong
 
-A message in red in the status line names the file and line that failed to load. Deleting `user/` resets the saved state. The bundled files in `data/` are never written to.
+A message in red in the status line names the file and line that failed to load. If live data fails at startup, the app uses the sample data and the right side of the status line says why; carry on with `--offline`. Deleting `user/` resets the saved state. The bundled files in `data/` are never written to.

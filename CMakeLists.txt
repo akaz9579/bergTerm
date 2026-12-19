@@ -41,6 +41,9 @@ add_library(storage STATIC
   src/storage/Csv.cpp
   src/storage/CsvDataSource.cpp
   src/storage/StorageRepository.cpp
+  src/storage/Process.cpp
+  src/storage/LiveDataSource.cpp
+  src/storage/FallbackDataSource.cpp
 )
 target_link_libraries(storage PUBLIC core)
 target_compile_options(storage PRIVATE ${TL_WARNINGS})
@@ -65,9 +68,10 @@ add_executable(terminal_lite
   src/ui/panels/WatchlistPanel.cpp
   src/ui/panels/PortfolioPanel.cpp
 )
-target_link_libraries(terminal_lite PRIVATE storage ftxui::screen ftxui::dom ftxui::component)
+# component pulls in dom and screen; naming all three makes the linker warn about duplicates.
+target_link_libraries(terminal_lite PRIVATE storage ftxui::component)
 target_compile_options(terminal_lite PRIVATE ${TL_WARNINGS})
-# Lets the app find data/ and user/ no matter which folder it is started from.
+# Lets the app find data/, user/, cache/ and tools/ no matter which folder it is started from.
 target_compile_definitions(terminal_lite PRIVATE TERMINAL_LITE_ROOT="${CMAKE_SOURCE_DIR}")
 
 # ---- tests: core + storage + AsciiChart, no FTXUI --------------------------
@@ -78,6 +82,7 @@ add_executable(tests
   tests/test_csv.cpp
   tests/test_portfolio.cpp
   tests/test_chart.cpp
+  tests/test_live.cpp
   src/ui/AsciiChart.cpp
 )
 target_link_libraries(tests PRIVATE storage)

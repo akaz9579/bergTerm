@@ -34,6 +34,13 @@ private:
     void loadData();                           // fills the services; errors go to the status line
     void saveAll();                            // writes user/; errors go to the status line
     void runLine(const std::string& line);     // one submitted palette line
+    // Makes sure a quote is loaded, fetching it live if needed. Throws
+    // invalid_argument for an unknown symbol, runtime_error if the fetch fails.
+    void requireQuote(const std::string& symbol);
+    void search(const std::string& query);     // "search QUERY": results go to the watchlist panel
+    void refresh();                            // "refresh" or r: fetches every loaded quote again
+    // Loads quotes for saved watchlist and portfolio symbols the start list does not have.
+    void loadSavedSymbols();
     bool handleKey(const ftxui::Event& event); // global keys first, then the workspace
     ftxui::Element renderStatus() const;
     ftxui::Element renderHelp() const;

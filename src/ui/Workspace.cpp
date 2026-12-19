@@ -1,6 +1,8 @@
 // Owner: Aman Kazi
 #include "ui/Workspace.h"
 
+#include <utility>
+
 #include <ftxui/screen/terminal.hpp>
 
 #include "ui/Theme.h"
@@ -88,4 +90,22 @@ void Workspace::selectFromWatchlist() {
     if (!symbol.empty()) {
         selectSymbol(symbol);
     }
+}
+
+// By value then moved on: the panel ends up with the only copy.
+void Workspace::showSearchResults(std::string query, std::vector<SearchResult> results) {
+    watchlist_.showSearchResults(std::move(query), std::move(results));
+}
+
+bool Workspace::watchlistHasFocus() const {
+    return focusOrder_[focused_] == &watchlist_;
+}
+
+std::string Workspace::watchlistSymbol() const {
+    return watchlist_.selectedSymbol();
+}
+
+void Workspace::marketChanged() {
+    portfolio_.refresh();
+    chart_.clearFailures();  // a refresh may have fixed a history that failed before
 }

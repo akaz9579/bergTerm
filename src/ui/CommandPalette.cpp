@@ -55,7 +55,7 @@ std::string CommandPalette::takeSubmitted() {
 
 Element CommandPalette::render() const {
     if (!open_) {
-        return text("/ commands   Tab next panel   u undo   ? help   q quit") | color(theme::muted);
+        return text("/ commands   Tab next panel   r refresh   u undo   ? help   q quit") | color(theme::muted);
     }
     return hbox({
         text("/ ") | color(theme::accent),

@@ -2,6 +2,7 @@
 #include "commands/CommandRegistry.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <cctype>
 #include <exception>
 #include <sstream>
@@ -44,9 +45,13 @@ CommandRegistry::Result CommandRegistry::run(const std::string& line) {
     std::unique_ptr<ICommand> command;
     try {
         command = entry->second.factory(args);
-    } catch (const std::exception& e) {
+    } catch (const std::invalid_argument& e) {
         // Bad words: show the problem and how the command is used.
         return {std::string(e.what()) + ". Usage: " + entry->second.usage, false};
+    } catch (const std::exception& e) {
+        // The words were fine but something else failed (a live fetch, for example):
+        // the usage line would not help, so show the problem alone.
+        return {e.what(), false};
     }
     try {
         command->execute();

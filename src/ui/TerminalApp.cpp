@@ -1,6 +1,7 @@
 // Owner: Aman Kazi
 #include "ui/TerminalApp.h"
 
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <stdexcept>
@@ -94,9 +95,7 @@ void TerminalApp::registerCommands() {
     auto openSymbol = [this](const std::vector<std::string>& args) -> std::unique_ptr<ICommand> {
         requireArgs(args, 1);
         std::string symbol = toUpper(args[0]);
-        if (market_.find(symbol) == nullptr) {
-            throw std::invalid_argument("unknown symbol " + symbol);
-        }
+        requireQuote(symbol);
         return std::make_unique<OpenSymbolCommand>(workspace_, symbol);
     };
     // Copied into each registration (it only captures this), so quote and chart share one lambda.
@@ -105,14 +104,18 @@ void TerminalApp::registerCommands() {
 
     registry_.add("buy", "buy SYM QTY", [this](const std::vector<std::string>& args) {
         requireArgs(args, 2);
+        int quantity = parseQuantity(args[1]);  // check the words before any network fetch
+        requireQuote(toUpper(args[0]));
         // make_unique returns unique_ptr<BuyCommand>; it converts to unique_ptr<ICommand>.
         return std::unique_ptr<ICommand>(
-            std::make_unique<BuyCommand>(portfolio_, market_, toUpper(args[0]), parseQuantity(args[1])));
+            std::make_unique<BuyCommand>(portfolio_, market_, toUpper(args[0]), quantity));
     });
     registry_.add("sell", "sell SYM QTY", [this](const std::vector<std::string>& args) {
         requireArgs(args, 2);
+        int quantity = parseQuantity(args[1]);
+        requireQuote(toUpper(args[0]));
         return std::unique_ptr<ICommand>(
-            std::make_unique<SellCommand>(portfolio_, market_, toUpper(args[0]), parseQuantity(args[1])));
+            std::make_unique<SellCommand>(portfolio_, market_, toUpper(args[0]), quantity));
     });
 
     registry_.add("watch", "watch add|remove|pin LIST SYM",
@@ -124,9 +127,7 @@ void TerminalApp::registerCommands() {
                       const std::string symbol = toUpper(args[2]);
                       requireListName(list);
                       if (action == "add") {
-                          if (market_.find(symbol) == nullptr) {
-                              throw std::invalid_argument("unknown symbol " + symbol);
-                          }
+                          requireQuote(symbol);
                           return std::make_unique<AddToWatchlistCommand>(watchlists_, list, symbol);
                       }
                       if (action == "remove") {
@@ -149,6 +150,68 @@ void TerminalApp::setStatus(const std::string& message, bool isError) {
     statusIsError_ = isError;
 }
 
+void TerminalApp::requireQuote(const std::string& symbol) {
+    // ensure() may run a live fetch; a fetch failure throws runtime_error, shown without the usage line.
+    if (market_.ensure(symbol) == nullptr) {
+        throw std::invalid_argument("unknown symbol " + symbol);
+    }
+}
+
+void TerminalApp::search(const std::string& query) {
+    if (query.empty()) {
+        setStatus("Usage: search NAME OR SYMBOL", true);
+        return;
+    }
+    try {
+        std::vector<SearchResult> results = market_.lookup(query);
+        std::size_t count = results.size();
+        workspace_.showSearchResults(query, std::move(results));
+        workspace_.selectFromWatchlist();
+        setStatus(std::to_string(count) + " result(s) for '" + query +
+                  "'. j and k to move, Enter to open, h or l to go back.");
+    } catch (const std::exception& e) {
+        setStatus(e.what(), true);
+    }
+}
+
+void TerminalApp::refresh() {
+    try {
+        std::size_t count = market_.refreshAll();
+        workspace_.marketChanged();  // the portfolio's total value depends on the prices
+        setStatus("Refreshed " + std::to_string(count) + " quote(s)");
+    } catch (const std::exception& e) {
+        setStatus(e.what(), true);
+    }
+}
+
+void TerminalApp::loadSavedSymbols() {
+    std::vector<std::string> missing;
+    auto addIfMissing = [this, &missing](const std::string& symbol) {
+        if (market_.find(symbol) == nullptr &&
+            std::find(missing.begin(), missing.end(), symbol) == missing.end()) {
+            missing.push_back(symbol);
+        }
+    };
+    for (const std::string& list : watchlists_.listNames()) {
+        for (const std::string& symbol : watchlists_.symbols(list)) {
+            addIfMissing(symbol);
+        }
+    }
+    for (const Position& p : portfolio_.positions()) {
+        addIfMissing(p.symbol);
+    }
+    if (missing.empty()) {
+        return;
+    }
+    // A failure here is only a warning: the saved data itself loaded fine.
+    try {
+        market_.refresh(missing);
+        workspace_.marketChanged();
+    } catch (const std::exception& e) {
+        setStatus(std::string("Some saved symbols have no quote: ") + e.what(), true);
+    }
+}
+
 void TerminalApp::loadData() {
     // A malformed file throws runtime_error with its name and line; show it instead of crashing.
     try {
@@ -163,6 +226,7 @@ void TerminalApp::loadData() {
         storage_.loadWatchlists(watchlists_);
         storage_.loadPortfolio(portfolio_);
         canSave_ = true;
+        loadSavedSymbols();
     } catch (const std::runtime_error& e) {
         setStatus(std::string(e.what()) + " (saving is off until this is fixed)", true);
     }
@@ -187,6 +251,20 @@ void TerminalApp::runLine(const std::string& line) {
     }
     if (toLower(words[0]) == "help") {
         showHelp_ = true;
+        return;
+    }
+    // search and refresh change only what is on screen, not your data, so they are
+    // not commands: nothing to undo and nothing to save.
+    if (toLower(words[0]) == "search") {
+        std::string query;
+        for (std::size_t i = 1; i < words.size(); ++i) {
+            query += (i > 1 ? " " : "") + words[i];
+        }
+        search(query);
+        return;
+    }
+    if (toLower(words[0]) == "refresh") {
+        refresh();
         return;
     }
     CommandRegistry::Result result = registry_.run(line);
@@ -231,6 +309,18 @@ bool TerminalApp::handleKey(const Event& event) {
         runLine("undo");
         return true;
     }
+    if (event == Event::Character('r')) {
+        runLine("refresh");
+        return true;
+    }
+    if (event == Event::Return && workspace_.watchlistHasFocus()) {
+        // Enter opens the row under the cursor, which loads it if it is a search result.
+        std::string symbol = workspace_.watchlistSymbol();
+        if (!symbol.empty()) {
+            runLine("quote " + symbol);
+        }
+        return true;
+    }
     if (event == Event::Tab) {
         workspace_.focusNext();
         return true;
@@ -243,7 +333,7 @@ Element TerminalApp::renderStatus() const {
     return hbox({
         message,
         filler(),
-        text("Simulated sample data, not live prices") | color(theme::muted),
+        text(market_.sourceLabel()) | color(theme::muted),
     });
 }
 
@@ -256,14 +346,18 @@ Element TerminalApp::renderHelp() const {
         row("Tab", "Next panel"),
         row("Up, Down or j, k", "Move the selection"),
         row("Left, Right or h, l", "Switch watchlist"),
+        row("Enter", "Open the symbol under the cursor"),
+        row("r", "Refresh prices"),
         row("/", "Open the command palette"),
         row("u", "Undo the last command"),
         row("?", "Show or hide this help"),
         row("q", "Save and quit"),
         text(""),
-        row("quote SYM, chart SYM", "Show a symbol"),
-        row("buy SYM QTY", "Simulated buy at the last price"),
-        row("sell SYM QTY", "Simulated sell at the last price"),
+        row("quote SYM, chart SYM", "Show any symbol (fetched live)"),
+        row("search NAME", "Find symbols by company name"),
+        row("refresh", "Same as r"),
+        row("buy SYM QTY", "Simulated buy at the current price"),
+        row("sell SYM QTY", "Simulated sell at the current price"),
         row("watch add LIST SYM", "Add to a watchlist (creates it)"),
         row("watch remove LIST SYM", "Remove from a watchlist"),
         row("watch pin LIST SYM", "Move to the top of a watchlist"),

@@ -24,7 +24,7 @@ Element QuotePanel::render(bool /*focused*/) {
     // Raw pointer: non-owning view into the market's quotes; nullptr means unknown symbol.
     const Quote* q = market_.find(symbol_);
     if (q == nullptr) {
-        return text("No quote for " + symbol_) | color(theme::muted);
+        return text(symbol_ + " is not loaded. Press Enter to load it.") | color(theme::muted);
     }
 
     const double change = q->last - q->prevClose;

@@ -14,6 +14,9 @@
 
 import os
 import sys
+import threading
+
+TIME_LIMIT_SECONDS = 30
 
 
 def clean(text):
@@ -114,7 +117,18 @@ def main(argv):
         search(yf, outdir, " ".join(argv[3:]))
 
 
+def give_up():
+    """Runs on a timer thread, so it fires even while the main thread waits on the network."""
+    print(f"error: Yahoo Finance did not answer within {TIME_LIMIT_SECONDS} seconds", file=sys.stderr)
+    sys.stderr.flush()
+    os._exit(1)
+
+
 if __name__ == "__main__":
+    # The app waits for this script, so it must never hang: give up after a fixed time.
+    watchdog = threading.Timer(TIME_LIMIT_SECONDS, give_up)
+    watchdog.daemon = True
+    watchdog.start()
     try:
         main(sys.argv)
     except Exception as e:  # one clear line for the app's status bar
