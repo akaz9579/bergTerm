@@ -119,16 +119,90 @@ def research_path(outdir, symbol, command):
 
 # ---- Phase 6: DES, HP, CN --------------------------------------------------
 
+def optional_number(value):
+    """A number field, or "" when Yahoo has no value (the C++ reads "" as missing)."""
+    try:
+        if value is None or value != value:  # value != value is true only for NaN
+            return ""
+        return number(value)
+    except (TypeError, ValueError):
+        return ""
+
+
 def profile(yf, outdir, symbol):
-    raise RuntimeError("DES is not built yet (phase 6)")
+    """DES. profile.tsv has one "field<TAB>value" row per field, so a field
+    Yahoo lacks is just an empty value. Fields: name, sector, industry, country,
+    website, summary, market_cap, pe, forward_pe, dividend_yield, beta,
+    high_52w, low_52w, employees. yfinance 1.9 gives dividendYield already in
+    percent (0.33 means 0.33%); older versions gave a fraction, hence the pin
+    in tools/requirements.txt."""
+    info = yf.Ticker(symbol).info
+    name = info.get("longName") or info.get("shortName")
+    if not name:
+        raise RuntimeError("no profile for " + symbol)
+    try:
+        employees = str(int(info.get("fullTimeEmployees"))) if info.get("fullTimeEmployees") else ""
+    except (TypeError, ValueError):
+        employees = ""
+    rows = [
+        ("name", name),
+        ("sector", info.get("sector") or ""),
+        ("industry", info.get("industry") or ""),
+        ("country", info.get("country") or ""),
+        ("website", info.get("website") or ""),
+        ("summary", info.get("longBusinessSummary") or ""),
+        ("market_cap", optional_number(info.get("marketCap"))),
+        ("pe", optional_number(info.get("trailingPE"))),
+        ("forward_pe", optional_number(info.get("forwardPE"))),
+        ("dividend_yield", optional_number(info.get("dividendYield"))),
+        ("beta", optional_number(info.get("beta"))),
+        ("high_52w", optional_number(info.get("fiftyTwoWeekHigh"))),
+        ("low_52w", optional_number(info.get("fiftyTwoWeekLow"))),
+        ("employees", employees),
+    ]
+    write_tsv(research_path(outdir, symbol, "profile"), ["field", "value"], rows)
 
 
 def bars(yf, outdir, symbol):
-    raise RuntimeError("HP is not built yet (phase 6)")
+    """HP. bars.tsv: date, open, high, low, close, volume for six months, newest first."""
+    frame = yf.Ticker(symbol).history(period="6mo", interval="1d", auto_adjust=False)
+    frame = frame.dropna(subset=["Open", "High", "Low", "Close"])
+    if frame.empty:
+        raise RuntimeError("no price history for " + symbol)
+    rows = []
+    for day, bar in frame.iloc[::-1].iterrows():
+        try:
+            volume = str(int(bar["Volume"]))
+        except (TypeError, ValueError, OverflowError):  # NaN or infinite volume
+            volume = "0"
+        rows.append((day.strftime("%Y-%m-%d"), number(bar["Open"]), number(bar["High"]),
+                     number(bar["Low"]), number(bar["Close"]), volume))
+    write_tsv(research_path(outdir, symbol, "bars"),
+              ["date", "open", "high", "low", "close", "volume"], rows)
 
 
 def news(yf, outdir, symbol):
-    raise RuntimeError("CN is not built yet (phase 6)")
+    """CN. news.tsv: date, title, publisher, link, newest first. An empty list
+    is not an error: some securities simply have no recent stories."""
+    rows = []
+    def field(parent, key):
+        """parent[key]["url"]-style lookups that tolerate missing or non-dict values."""
+        value = parent.get(key) if isinstance(parent, dict) else None
+        return value if isinstance(value, dict) else {}
+
+    for item in yf.Ticker(symbol).news or []:
+        if not isinstance(item, dict):
+            continue
+        story = item.get("content") or item  # yfinance 1.x nests the story under "content"
+        if not isinstance(story, dict) or not story.get("title"):
+            continue
+        date = str(story.get("pubDate") or story.get("displayTime") or "")[:10]
+        publisher = field(story, "provider").get("displayName") or story.get("publisher") or ""
+        link = (field(story, "canonicalUrl").get("url") or field(story, "clickThroughUrl").get("url")
+                or story.get("link") or "")
+        rows.append((date, story["title"], publisher, link))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    write_tsv(research_path(outdir, symbol, "news"), ["date", "title", "publisher", "link"], rows)
 
 
 # ---- Phase 7: FA, ANR, MKT -------------------------------------------------

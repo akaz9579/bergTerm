@@ -1,0 +1,4 @@
+# Owner: Adib Rouf
+# Python packages for tools/fetch.py. Install with: .venv/bin/pip install -r tools/requirements.txt
+# Pinned because yfinance changes field units and shapes between versions.
+yfinance==1.9.0
