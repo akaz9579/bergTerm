@@ -92,6 +92,13 @@ void testFailures() {
     check(failed == "live data: no data for FAIL", "a failed fetch shows the script's error line: " + failed);
     check(test::throws<std::runtime_error>([&] { source.analysts("FAIL"); }), "ANR fails cleanly too");
 
+    check(test::throws<std::runtime_error>([&] { source.financials("EMPTY"); }),
+          "FA with no years is an error, not an empty screen");
+    check(test::throws<std::runtime_error>([&] { source.analysts("TWO"); }),
+          "ANR with more than one row is an error");
+    std::string junkCount = errorMessage([&] { source.analysts("JUNK"); });
+    check(contains(junkCount, "JUNK/analysts.tsv:2"), "a bad analyst count names the file and line: " + junkCount);
+
     std::string bad = errorMessage([&] { source.financials("AAA; rm -rf x"); });
     check(bad == "not a valid symbol: AAA; rm -rf x", "a bad symbol is refused before running anything");
     check(!std::filesystem::exists(kRoot + "/build/t_research7/research/AAA; rm -rf x"),

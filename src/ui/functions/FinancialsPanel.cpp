@@ -95,7 +95,7 @@ Element FinancialsPanel::render(bool /*focused*/) {
     }
 
     Elements rows;
-    rows.push_back(text((name_.empty() ? symbol_ : name_) + ", annual") | bold);
+    rows.push_back(paragraph((name_.empty() ? symbol_ : name_) + ", annual") | bold);
     rows.push_back(text(""));
     // At the 70 column minimum the panel is 26 wide, too narrow for "Net income".
     const bool wide = Terminal::Size().dimx >= kWideTerminal;
@@ -114,7 +114,7 @@ Element FinancialsPanel::render(bool /*focused*/) {
     const FinancialYear& latest = years_.front();
     if (years_.size() > 1 && latest.revenue && years_[1].revenue && *years_[1].revenue != 0.0) {
         double growth = (*latest.revenue - *years_[1].revenue) / std::fabs(*years_[1].revenue) * 100.0;
-        rows.push_back(summaryRow("Revenue growth " + latest.year,
+        rows.push_back(summaryRow("Rev growth " + latest.year,
                                   text(format::percent(growth)) |
                                       color(growth < 0 ? theme::down : theme::up)));
     }
@@ -123,7 +123,7 @@ Element FinancialsPanel::render(bool /*focused*/) {
         rows.push_back(summaryRow("Net margin " + latest.year, text(format::price(margin) + "%")));
     }
     rows.push_back(text(""));
-    rows.push_back(text("Source: Yahoo Finance income statement") | color(theme::muted));
+    rows.push_back(text("Source: Yahoo Finance") | color(theme::muted));
     return vbox(std::move(rows)) | vscroll_indicator | yframe;
 }
 

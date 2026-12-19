@@ -207,17 +207,6 @@ def news(yf, outdir, symbol):
 
 # ---- Phase 7: FA, ANR, MKT -------------------------------------------------
 
-def optional_number(value):
-    """Like number(), but a missing value (None or NaN) becomes an empty field, not 0."""
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        return ""
-    if value != value:  # NaN is the only float not equal to itself
-        return ""
-    return number(value)
-
-
 def financials(yf, outdir, symbol):
     """FA. research/<SYM>/financials.tsv: year, revenue, net_income, eps.
     One row per fiscal year from the annual income statement, newest first, at
@@ -233,7 +222,7 @@ def financials(yf, outdir, symbol):
 
     rows = []
     for column in statement.columns:  # Yahoo lists the newest year first
-        row = (str(column.year), value("Total Revenue", column),
+        row = (str(getattr(column, "year", str(column)[:4])), value("Total Revenue", column),
                value("Net Income", column), value("Diluted EPS", column))
         if any(row[1:]):  # Yahoo pads the oldest year with an empty column; skip it
             rows.append(row)
@@ -263,8 +252,12 @@ def analysts(yf, outdir, symbol):
     if sum(counts.values()) == 0 and not any(targets):
         raise RuntimeError("no analyst coverage for " + symbol)
     current = info.get("currentPrice") or info.get("regularMarketPrice")
+    # Yahoo writes "none" when no analyst covers the stock; the panel shows "n/a" for "".
+    recommendation = str(info.get("recommendationKey") or "")
+    if recommendation.lower() == "none":
+        recommendation = ""
     row = [symbol] + [str(counts[k]) for k in counts] + \
-          [info.get("recommendationKey") or ""] + targets + [optional_number(current)]
+          [recommendation] + targets + [optional_number(current)]
     write_tsv(research_path(outdir, symbol, "analysts"),
               ["symbol", "strong_buy", "buy", "hold", "sell", "strong_sell", "recommendation",
                "target_mean", "target_high", "target_low", "current"], [row])
@@ -306,9 +299,12 @@ def mostactive(yf, outdir, symbol):
     rows = []
     for q in result.get("quotes", []):
         last = optional_number(q.get("regularMarketPrice"))
-        if not q.get("symbol") or not last:
+        # optional_number returns text, so "0" would pass a plain truth test.
+        if not q.get("symbol") or not last or float(last) == 0:
             continue
-        prev = optional_number(q.get("regularMarketPreviousClose")) or last
+        prev = optional_number(q.get("regularMarketPreviousClose"))
+        if not prev or float(prev) == 0:
+            prev = last
         rows.append((q["symbol"], q.get("shortName") or q.get("longName") or q["symbol"], last, prev))
     if not rows:
         raise RuntimeError("no most active list (Yahoo Finance is unreachable)")
